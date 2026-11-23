@@ -104,7 +104,8 @@
           }
         }
       ],
-      "./plugins/with-android-scooba-network-security"
+      "./plugins/with-android-scooba-network-security",
+      "./plugins/with-android-optional-features"
     ],
     "experiments": {
       "typedRoutes": true
