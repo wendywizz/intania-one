@@ -691,7 +691,14 @@ export default function TimestampDetailScreen() {
                 // TextInput: a read-only TextInput sizes its own line box, so its
                 // underline sat lower than the time field's on device.
                 <View style={styles.inputButton}>
-                  <ThemedText style={[styles.inputButtonText, styles.readOnlyDateText]}>
+                  {/* One line only: a long Thai month ("27 พฤศจิกายน 2569")
+                      wrapped to two lines on a 390pt-wide iPhone. Shrink to
+                      fit instead of wrapping. */}
+                  <ThemedText
+                    style={[styles.inputButtonText, styles.readOnlyDateText]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}>
                     {displayTimestamp}
                   </ThemedText>
                 </View>
@@ -1189,8 +1196,9 @@ const makeStyles = (c: AppColors) => StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  // "HH:MM" needs far less than 150pt; the spare width goes to the date.
   timeField: {
-    width: 150,
+    width: 120,
     flexShrink: 0,
   },
   nativeTimeButton: {

@@ -280,8 +280,11 @@ const makeStyles = (c: AppColors) => StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: c.border,
   },
+  // No flex: 1 here. The text sits in a column (agentTextCol) whose height
+  // comes from its content, and flex: 1 there means flexBasis 0, so on iOS
+  // the name line collapsed to zero height and only its upper vowel marks
+  // showed above the department line.
   agentListText: {
-    flex: 1,
     color: c.text,
     fontFamily: AppFonts.psuRegular,
     fontSize: 14,
