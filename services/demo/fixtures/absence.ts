@@ -35,7 +35,7 @@ function leave(id: string, type: string, typeName: string, start: Date, end: Dat
     absentTypeName: typeName,
     startDate: ymd(start),
     endDate: ymd(end),
-    writeDate: ymd(addDays(-1, start)),
+    writeDate: `${ymd(addDays(-1, start))} 09:15:00`,
     statusName,
     status,
     reason,

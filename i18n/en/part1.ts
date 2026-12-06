@@ -317,6 +317,7 @@ export const EN_PART_1 = {
   ABSENCE_SUBMITTING_LABEL: 'Submitting request...',
   ABSENCE_TITLE: 'Leave',
   ABSENCE_TRAVEL_DETAIL_LABEL: 'Travel details',
+  ABSENCE_SUBMITTED_AT_LABEL: 'Submitted on',
   ABSENCE_TRAVEL_DETAIL_PLACEHOLDER: 'Enter travel details',
   ABSENCE_VALIDATION_AGENT_REQUIRED: 'Please add at least 1 delegate',
   ABSENCE_VALIDATION_APPROVER_REQUIRED: 'Please choose an approver',

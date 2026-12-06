@@ -29,7 +29,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import type { absence } from '@/models/types';
 import { getabsenceData } from '@/services/absenceService';
-import { formatDateRange } from '@/utils/date-format';
+import { formatDateRange, formatDateWithOptionalTime } from '@/utils/date-format';
 
 const absenceTypeLabels: Record<string, string> = {
   get [TYPE_ABSENCE_CANCEL]() { return TEXT.ABSENCE_CANCEL_TITLE; },
@@ -340,6 +340,7 @@ export default function absenceDetailScreen() {
   const halfDay = getDisplayHalfDay(getText(item, ['partFlag', 'part_flag', 'startpart', 'half_day', 'halfDay']));
   const contact = getText(item, ['contact', 'contactChannel', 'contact_channel', 'phone']);
   const travelDetail = getDisplayText(getText(item, ['travelDetail', 'travel_detail']));
+  const submittedAt = formatDateWithOptionalTime(getText(item, ['writeDate', 'write_date', 'createDate', 'create_date']));
   const fileUploadLink = getText(item, ['fileUploadLink', 'file_upload_link']);
   const uploadedFileName = getText(item, ['fileUpload', 'file_upload', 'medicalCertificate', 'medical_certificate']);
   // Prefer the human-readable status name; fall back to a non-zero raw code.
@@ -428,6 +429,7 @@ export default function absenceDetailScreen() {
             ) : null
           }
           rows={[
+            { label: TEXT.ABSENCE_SUBMITTED_AT_LABEL, value: submittedAt, icon: 'clock.fill' },
             { label: TEXT.ABSENCE_LEAVE_DATE_LABEL, value: dateText, icon: 'calendar' },
             {
               label: TEXT.ABSENCE_LEAVE_DAY_COUNT_LABEL,

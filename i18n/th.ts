@@ -339,6 +339,7 @@ export const TH = {
   ABSENCE_SUBMITTING_LABEL: 'กำลังส่งคำขอ...',
   ABSENCE_TITLE: 'การลา',
   ABSENCE_TRAVEL_DETAIL_LABEL: 'รายละเอียดการเดินทาง',
+  ABSENCE_SUBMITTED_AT_LABEL: 'วันและเวลาที่ส่งเรื่อง',
   ABSENCE_TRAVEL_DETAIL_PLACEHOLDER: 'กรอกรายละเอียดการเดินทาง',
   ABSENCE_VALIDATION_AGENT_REQUIRED: 'กรุณาเพิ่มผู้รับมอบหมายอย่างน้อย 1 คน',
   ABSENCE_VALIDATION_APPROVER_REQUIRED: 'กรุณาเลือกผู้อนุมัติ',

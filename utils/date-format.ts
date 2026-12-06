@@ -75,6 +75,12 @@ export function formatDateTime(value: string) {
   return dateTimeStr(m);
 }
 
+/** Date with the time when the value carries one ('YYYY-MM-DD HH:mm:ss'), else the date alone. */
+export function formatDateWithOptionalTime(value: string) {
+  if (!value.trim()) return '';
+  return /\d{1,2}:\d{2}/.test(value) ? formatDateTime(value) : formatFullDate(value);
+}
+
 export function formatNewsDate(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return value;
