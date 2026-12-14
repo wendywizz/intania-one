@@ -19,10 +19,15 @@ const NETWORK_SECURITY_RESOURCE = '@xml/scooba_network_security_config';
 // from this host directly (constants/endpoints.ts PHOTO_BASE_URL).
 // Both roots are bundled so the next renewal, whichever family it lands on,
 // does not silently break this domain again.
+// Scoped to the whole eng.psu.ac.th zone, not just apis: the certificate is
+// *.eng.psu.ac.th and the scooba gateway itself is ecs.eng.psu.ac.th
+// (constants/apiDomains.js). Scoping it to apis only left the startup health
+// probe untrusted on Android 10 once the E46 certificate went live
+// (2026-11-19), so the app stopped at "ไม่สามารถเชื่อมต่อระบบได้".
 const NETWORK_SECURITY_XML = `<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
   <domain-config>
-    <domain includeSubdomains="true">apis.eng.psu.ac.th</domain>
+    <domain includeSubdomains="true">eng.psu.ac.th</domain>
     <trust-anchors>
       <certificates src="system" />
       <certificates src="@raw/sectigo_public_server_authentication_root_e46" />
@@ -129,5 +134,5 @@ const withScoobaAndroidNetworkSecurity = (config) => {
 module.exports = createRunOncePlugin(
   withScoobaAndroidNetworkSecurity,
   'with-android-scooba-network-security',
-  '1.1.0',
+  '1.2.0',
 );
