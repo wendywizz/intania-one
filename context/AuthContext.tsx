@@ -1,9 +1,11 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from 'react';
-import {AppState} from 'react-native';
+import {Alert, AppState} from 'react-native';
+import {TEXT} from '../constants/text';
 import type {AuthUser} from '../models/types';
 import * as authService from '../services/authService';
 import {
   registerLoggedInDevice,
+  SessionExpiredError,
   retryPendingUnregister,
   subscribeToLoggedInDevicePushTokenChanges,
   unregisterLoggedInDevice,
@@ -104,6 +106,7 @@ function resolveStaffId(user: AuthUser | null): string | undefined {
  */
 const FOREGROUND_REGISTER_INTERVAL_MS = 30 * 60 * 1000;
 let lastDeviceRegisterAt = 0;
+let sessionPromptShown = false;
 
 function registerDeviceInBackground(user: AuthUser | null, options: {onlyIfStale?: boolean} = {}) {
   // A demo session has no real staff id to send pushes to.
@@ -120,6 +123,14 @@ function registerDeviceInBackground(user: AuthUser | null, options: {onlyIfStale
   registerLoggedInDevice(user).catch((error) => {
     // A failed attempt must not hold the next foreground back for half an hour.
     lastDeviceRegisterAt = 0;
+    if (error instanceof SessionExpiredError) {
+      // The gateway no longer accepts this sign-in: ask once to sign in again.
+      if (!sessionPromptShown) {
+        sessionPromptShown = true;
+        Alert.alert(TEXT.SESSION_EXPIRED_RELOGIN);
+      }
+      return;
+    }
     if (process.env.NODE_ENV !== 'production') {
       console.warn('[push] device registration failed', error);
     }

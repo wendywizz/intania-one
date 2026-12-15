@@ -7,8 +7,10 @@ import { Platform } from "react-native";
 import { ENDPOINTS } from "@/constants/endpoints";
 import { ENV } from "@/constants/config";
 import { getLanguage } from "@/i18n/language";
+import { TEXT } from "@/constants/text";
 import type { AuthUser } from "@/models/types";
 import { fetchApi } from "./api";
+import { getUserTokenHeader } from "./authService";
 import { INSTALL_ID_STORAGE_KEY, loadInstallId } from "./appHeaders";
 import { reportPermission } from './usageTelemetry';
 
@@ -248,6 +250,24 @@ async function getPushRegistrationToken(): Promise<PushRegistrationToken> {
   }
 }
 
+/** The gateway rejected the sign-in token (401 code `session`): the person must sign in again. */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super(TEXT.SESSION_EXPIRED_RELOGIN);
+    this.name = "SessionExpiredError";
+  }
+}
+
+async function isSessionRejection(response: Response) {
+  if (response.status !== 401) return false;
+  try {
+    const json = (await response.clone().json()) as { code?: unknown; error?: { code?: unknown } };
+    return json.code === "session" || json.error?.code === "session";
+  } catch {
+    return false;
+  }
+}
+
 async function registerDevice(
   user: AuthUser,
   staffId: string,
@@ -283,9 +303,14 @@ async function registerDevice(
     headers: {
       Authorization: `Bearer ${DEVICE_REGISTER_API_KEY}`,
       "Content-Type": "application/json",
+      ...(await getUserTokenHeader()),
     },
     body: JSON.stringify(payload),
   });
+
+  if (await isSessionRejection(response)) {
+    throw new SessionExpiredError();
+  }
 
   if (!response.ok) {
     throw new Error(`Unable to register device for push notification: ${await getErrorMessage(response)}`);

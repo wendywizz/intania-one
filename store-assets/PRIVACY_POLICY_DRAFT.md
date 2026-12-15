@@ -34,6 +34,7 @@ Intania One เป็นแอปบนมือถือและแท็บ�
 1.4 **หมายเลข IP ของ Wi-Fi** ที่อุปกรณ์เชื่อมต่อขณะลงเวลา
 1.5 **ข้อมูลใบหน้า** ดูข้อ 2
 1.6 **ข้อมูลอุปกรณ์สำหรับแจ้งเตือน** โทเคนการแจ้งเตือน (push token) เพื่อส่งการแจ้งเตือนเรื่องที่รอท่านดำเนินการ
+1.6.1 **โทเคนการเข้าสู่ระบบ** เมื่อลงทะเบียนอุปกรณ์สำหรับแจ้งเตือน (และใช้งานการส่งการแจ้งเตือนภายในแอป) แอปส่งโทเคนที่ได้จากการเข้าสู่ระบบ PSU Passport ไปยังเซิร์ฟเวอร์ของคณะ (scooba-service) เพื่อยืนยันตัวตนของท่าน เซิร์ฟเวอร์ใช้เพียงตรวจสอบกับระบบ PSU Passport ไม่บันทึกโทเคนนี้ และไม่ส่งต่อให้บุคคลภายนอก
 1.7 **ข้อมูลที่ไม่เก็บ** แอปไม่มีโฆษณา ไม่ใช้เครื่องมือติดตามพฤติกรรมของบุคคลภายนอก และไม่ขายข้อมูล
 ข้อมูลตามข้อ 1.8 เก็บด้วยระบบของคณะเองบนเซิร์ฟเวอร์ของคณะ ไม่ส่งให้บริการวิเคราะห์ข้อมูลหรือรายงานข้อผิดพลาดของบุคคลภายนอก
 1.8 **ข้อมูลการใช้งาน ข้อผิดพลาด และข้อมูลอุปกรณ์** ผูกกับรหัสบุคลากรของท่าน ใช้เพื่อดูแลและปรับปรุงระบบ เก็บ 90 วัน และไม่เปิดเผยแก่บุคคลภายนอก โดยอาศัยฐานประโยชน์โดยชอบด้วยกฎหมายของคณะในการดูแลระบบให้ใช้งานได้ ได้แก่
@@ -136,6 +137,7 @@ The information the app shows and records comes from the Faculty's and Universit
 1.4 **Wi-Fi IP address** of the network the device is on when you stamp.
 1.5 **Face data**: see Section 2.
 1.6 **Notification token** (push token), to send you notifications about items waiting on you.
+1.6.1 **Sign-in token**: when registering the device for notifications (and when using in-app notification sending), the App sends the token obtained from your PSU Passport sign-in to the Faculty's server (scooba-service) to verify your identity. The server only uses it to check with PSU Passport; it does not store the token or pass it to third parties.
 1.7 **What we do not do**: the App has no ads, uses no third-party behavioural tracking, and never sells data.
 The data in 1.8 is collected by the Faculty's own system and stored on the Faculty's servers; it is not sent to any third-party analytics or crash-reporting service.
 1.8 **Usage, error and device data**: linked to your staff ID, used to maintain and improve the service, kept for 90 days and not disclosed to third parties. The legal basis is the Faculty's legitimate interest in keeping the service working. It consists of:

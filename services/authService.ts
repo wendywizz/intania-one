@@ -15,6 +15,7 @@ type TokenResponse = {
   access_token?: string;
   refresh_token?: string;
   id_token?: string;
+  expires_in?: number | string;
   accessToken?: string;
   refreshToken?: string;
 };
@@ -437,7 +438,10 @@ export async function createAuthorizeUrl() {
   return url.toString();
 }
 
-async function persistSession(user: AuthUser, tokens?: {accessToken?: string; refreshToken?: string}) {
+async function persistSession(
+  user: AuthUser,
+  tokens?: {accessToken?: string; refreshToken?: string; expiresIn?: number | string},
+) {
   await AsyncStorage.multiSet([
     [AUTH.storageKeys.user, JSON.stringify(user)],
     [AUTH.storageKeys.loggedIn, 'true'],
@@ -445,6 +449,12 @@ async function persistSession(user: AuthUser, tokens?: {accessToken?: string; re
 
   if (tokens?.accessToken) {
     await AsyncStorage.setItem(AUTH.storageKeys.accessToken, tokens.accessToken);
+    const expiresIn = Number(tokens.expiresIn);
+    if (Number.isFinite(expiresIn) && expiresIn > 0) {
+      await AsyncStorage.setItem(AUTH.storageKeys.accessTokenExpiresAt, String(Date.now() + expiresIn * 1000));
+    } else {
+      await AsyncStorage.removeItem(AUTH.storageKeys.accessTokenExpiresAt);
+    }
   }
 
   if (tokens?.refreshToken) {
@@ -593,6 +603,7 @@ async function persistTokenUser(token: TokenResponse): Promise<AuthUser> {
   await persistSession(user, {
     accessToken,
     refreshToken: token.refresh_token ?? token.refreshToken,
+    expiresIn: token.expires_in,
   });
 
   return user;
@@ -686,6 +697,54 @@ export async function getAccessToken() {
   return AsyncStorage.getItem(AUTH.storageKeys.accessToken);
 }
 
+const TOKEN_EXPIRY_SKEW_MS = 60_000;
+let userTokenRefresh: Promise<string | null> | null = null;
+
+/** `exp` (ms) of a JWT access token, or null when it is opaque/unreadable. Never logs the token. */
+function jwtExpiryMs(token: string): number | null {
+  const exp = decodeJwtPayload(token).exp;
+  return typeof exp === 'number' ? exp * 1000 : null;
+}
+
+async function isAccessTokenFresh(token: string) {
+  const stored = Number(await AsyncStorage.getItem(AUTH.storageKeys.accessTokenExpiresAt));
+  const expiresAt = Number.isFinite(stored) && stored > 0 ? stored : jwtExpiryMs(token);
+  // Unknown expiry (a session saved before expiry was recorded): refresh once, which records it.
+  return expiresAt !== null && expiresAt - TOKEN_EXPIRY_SKEW_MS > Date.now();
+}
+
+async function refreshStoredAccessToken(): Promise<string | null> {
+  const refreshToken = await AsyncStorage.getItem(AUTH.storageKeys.refreshToken);
+  if (!refreshToken) return null;
+  try {
+    await persistTokenUser(await exchangeRefreshToken(refreshToken));
+    return await getAccessToken();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `{'X-User-Token': <PSU SSO access token>}` for the calls scooba-service must
+ * verify (register-device, /api/broadcast/*). Refreshes the token when it has
+ * expired. `{}` for a demo account or when there is no usable token.
+ *
+ * Added per call, never in appHeaders (which must not carry a credential), and
+ * the value must never be logged or handed to errorReporting/telemetry.
+ */
+export async function getUserTokenHeader(): Promise<Record<string, string>> {
+  const [user, token] = await Promise.all([getCurrentUser(), getAccessToken()]);
+  if (isDemoUser(user) || !token) return {};
+
+  if (await isAccessTokenFresh(token)) return {'X-User-Token': token};
+
+  userTokenRefresh ??= refreshStoredAccessToken().finally(() => {
+    userTokenRefresh = null;
+  });
+  const refreshed = await userTokenRefresh;
+  return refreshed ? {'X-User-Token': refreshed} : {};
+}
+
 export async function logout() {
   completedAuthCallback = null;
   pendingAuthStates = [];
@@ -693,6 +752,7 @@ export async function logout() {
   await AsyncStorage.multiRemove([
     AUTH.storageKeys.user,
     AUTH.storageKeys.accessToken,
+    AUTH.storageKeys.accessTokenExpiresAt,
     AUTH.storageKeys.refreshToken,
     AUTH.storageKeys.loggedIn,
     AUTH.storageKeys.oauthState,

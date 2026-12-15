@@ -236,6 +236,7 @@ export const EN_PART_1 = {
   AUTH_DEMO_USERNAME: 'Username',
   AUTH_DEMO_PASSWORD: 'Password',
   AUTH_DEMO_SUBMIT: 'Sign in',
+  SESSION_EXPIRED_RELOGIN: 'Please sign in again',
   AUTH_DEMO_INVALID: 'Incorrect username or password',
 
   // absence

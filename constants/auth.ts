@@ -45,6 +45,7 @@ export const AUTH = {
   storageKeys: {
     user: 'AUTH_USER',
     accessToken: 'ACCESS_TOKEN',
+    accessTokenExpiresAt: 'ACCESS_TOKEN_EXPIRES_AT',
     refreshToken: 'REFRESH_TOKEN',
     loggedIn: 'LOGGED_IN',
     oauthState: 'OAUTH_STATE',

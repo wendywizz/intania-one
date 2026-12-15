@@ -252,6 +252,7 @@ export const TH = {
   AUTH_DEMO_USERNAME: 'ชื่อผู้ใช้ (Username)',
   AUTH_DEMO_PASSWORD: 'รหัสผ่าน (Password)',
   AUTH_DEMO_SUBMIT: 'เข้าสู่ระบบ (Sign in)',
+  SESSION_EXPIRED_RELOGIN: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
   AUTH_DEMO_INVALID: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (Incorrect username or password)',
 
   // absence

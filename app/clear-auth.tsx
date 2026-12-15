@@ -14,6 +14,7 @@ import { clearNotificationsForSignOut } from '@/services/notificationService';
 const authKeys = [
   AUTH.storageKeys.user,
   AUTH.storageKeys.accessToken,
+  AUTH.storageKeys.accessTokenExpiresAt,
   AUTH.storageKeys.refreshToken,
   AUTH.storageKeys.loggedIn,
   AUTH.storageKeys.oauthState,
