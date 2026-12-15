@@ -384,7 +384,7 @@ export async function registerLoggedInDevice(user: AuthUser) {
   await registerLoggedInDeviceWithToken(user, pushToken);
 }
 
-async function sendUnregister(deviceId: string) {
+async function sendUnregister(deviceId: string): Promise<"ok" | "session" | "failed"> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UNREGISTER_TIMEOUT_MS);
   try {
@@ -393,13 +393,17 @@ async function sendUnregister(deviceId: string) {
       headers: {
         Authorization: `Bearer ${DEVICE_REGISTER_API_KEY}`,
         "Content-Type": "application/json",
+        ...(await getUserTokenHeader()),
       },
       body: JSON.stringify({ device_id: deviceId }),
       signal: controller.signal,
     });
-    return response.ok;
+    if (response.ok) return "ok";
+    // A rejected session will never succeed on retry (the token is gone or
+    // expired), so tell the caller to drop it rather than queue it forever.
+    return (await isSessionRejection(response)) ? "session" : "failed";
   } catch {
-    return false;
+    return "failed";
   } finally {
     clearTimeout(timer);
   }
@@ -417,7 +421,7 @@ export async function unregisterLoggedInDevice() {
   const deviceId = await AsyncStorage.getItem(DEVICE_ID_STORAGE_KEY);
   if (!deviceId) return;
 
-  if (!(await sendUnregister(deviceId))) {
+  if ((await sendUnregister(deviceId)) === "failed") {
     await AsyncStorage.setItem(PENDING_UNREGISTER_STORAGE_KEY, deviceId);
   }
 }
@@ -427,7 +431,10 @@ export async function retryPendingUnregister() {
   if (Platform.OS === "web" || !DEVICE_REGISTER_API_KEY) return;
 
   const deviceId = await AsyncStorage.getItem(PENDING_UNREGISTER_STORAGE_KEY);
-  if (deviceId && (await sendUnregister(deviceId))) {
+  if (!deviceId) return;
+  // Signed out there is no token, so the gateway may answer 401 (session):
+  // drop the queued retry instead of repeating it on every launch.
+  if ((await sendUnregister(deviceId)) !== "failed") {
     await AsyncStorage.removeItem(PENDING_UNREGISTER_STORAGE_KEY);
   }
 }

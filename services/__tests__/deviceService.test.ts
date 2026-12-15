@@ -35,7 +35,7 @@ import { Platform } from 'react-native';
 import { AUTH } from '@/constants/auth';
 import { TEXT } from '@/constants/text';
 import { getUserTokenHeader, restoreSession } from '@/services/authService';
-import { DeviceOwnerMismatchError, SessionExpiredError, registerLoggedInDevice } from '@/services/deviceService';
+import { DeviceOwnerMismatchError, SessionExpiredError, registerLoggedInDevice, retryPendingUnregister, unregisterLoggedInDevice } from '@/services/deviceService';
 
 const REAL_USER = { sub: 's1', staffId: '1234', email: 'a@psu.ac.th', name: 'A' };
 const DEMO = { ...REAL_USER, isDemo: true };
@@ -46,6 +46,8 @@ type Call = { url: string; init?: RequestInit };
 let calls: Call[];
 let registerStatus = 200;
 let registerBody: unknown = {};
+let unregisterStatus = 200;
+let unregisterBody: unknown = {};
 
 function jsonResponse(status: number, body: unknown) {
   return {
@@ -64,10 +66,13 @@ beforeEach(async () => {
   calls = [];
   registerStatus = 200;
   registerBody = {};
+  unregisterStatus = 200;
+  unregisterBody = {};
   (Platform as { OS: string }).OS = 'android';
   globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
+    if (url.includes('unregister')) return jsonResponse(unregisterStatus, unregisterBody);
     if (url.includes('register-device')) return jsonResponse(registerStatus, registerBody);
     if (/token/i.test(url) && init?.method === 'POST') {
       return jsonResponse(200, { access_token: NEW, refresh_token: 'r2', expires_in: 3600 });
@@ -210,5 +215,44 @@ describe('registerLoggedInDevice', () => {
     expect(err).not.toBeInstanceOf(SessionExpiredError);
     expect(err).not.toBeInstanceOf(DeviceOwnerMismatchError);
     expect(err.message).toContain('owner mismatch');
+  });
+});
+
+describe('unregister', () => {
+  const unregCalls = () => calls.filter((c) => c.url.includes('unregister'));
+  const PENDING = 'PUSH_PENDING_UNREGISTER';
+
+  it('sends X-User-Token on unregister when a session exists, never logging it', async () => {
+    const spies = [
+      jest.spyOn(console, 'log').mockImplementation(() => {}),
+      jest.spyOn(console, 'warn').mockImplementation(() => {}),
+      jest.spyOn(console, 'error').mockImplementation(() => {}),
+    ];
+    await seed({ token: OLD, expiresAt: Date.now() + 3_600_000 });
+    await AsyncStorage.setItem('INSTALL_ID', 'dev-1');
+    await unregisterLoggedInDevice();
+    const c = unregCalls()[0];
+    expect(c).toBeDefined();
+    expect(headerOf(c, 'X-User-Token')).toBe(OLD);
+    expect(String(c.init?.body)).not.toContain(OLD);
+    for (const s of spies) expect(JSON.stringify(s.mock.calls)).not.toContain('SECRET');
+    jest.restoreAllMocks();
+  });
+
+  it('drops the queued retry on a 401 session rejection while signed out', async () => {
+    unregisterStatus = 401;
+    unregisterBody = { data: null, error: { status: 401, details: { code: 'BROADCAST_ERR_SESSION' } } };
+    await AsyncStorage.setItem(PENDING, 'dev-1');
+    await retryPendingUnregister();
+    expect(unregCalls()).toHaveLength(1);
+    expect(headerOf(unregCalls()[0], 'X-User-Token')).toBeUndefined();
+    expect(await AsyncStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it('keeps the queued retry on a network-style failure', async () => {
+    unregisterStatus = 500;
+    await AsyncStorage.setItem(PENDING, 'dev-1');
+    await retryPendingUnregister();
+    expect(await AsyncStorage.getItem(PENDING)).toBe('dev-1');
   });
 });
