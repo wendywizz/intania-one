@@ -687,7 +687,7 @@ export async function restoreSession(): Promise<AuthUser | null> {
   }
 
   try {
-    return persistTokenUser(await exchangeRefreshToken(refreshToken));
+    return await refreshSession();
   } catch {
     return getCurrentUser();
   }
@@ -698,7 +698,24 @@ export async function getAccessToken() {
 }
 
 const TOKEN_EXPIRY_SKEW_MS = 60_000;
-let userTokenRefresh: Promise<string | null> | null = null;
+let sessionRefresh: Promise<AuthUser> | null = null;
+
+/**
+ * The one place a stored refresh token is exchanged. Single-flight: the SSO
+ * rotates refresh tokens, so two concurrent exchanges would spend the same one
+ * twice and the second would be rejected. Shared by restoreSession and
+ * getUserTokenHeader.
+ */
+function refreshSession(): Promise<AuthUser> {
+  sessionRefresh ??= (async () => {
+    const refreshToken = await AsyncStorage.getItem(AUTH.storageKeys.refreshToken);
+    if (!refreshToken) throw new Error('No refresh token');
+    return persistTokenUser(await exchangeRefreshToken(refreshToken));
+  })().finally(() => {
+    sessionRefresh = null;
+  });
+  return sessionRefresh;
+}
 
 /** `exp` (ms) of a JWT access token, or null when it is opaque/unreadable. Never logs the token. */
 function jwtExpiryMs(token: string): number | null {
@@ -714,10 +731,8 @@ async function isAccessTokenFresh(token: string) {
 }
 
 async function refreshStoredAccessToken(): Promise<string | null> {
-  const refreshToken = await AsyncStorage.getItem(AUTH.storageKeys.refreshToken);
-  if (!refreshToken) return null;
   try {
-    await persistTokenUser(await exchangeRefreshToken(refreshToken));
+    await refreshSession();
     return await getAccessToken();
   } catch {
     return null;
@@ -738,10 +753,7 @@ export async function getUserTokenHeader(): Promise<Record<string, string>> {
 
   if (await isAccessTokenFresh(token)) return {'X-User-Token': token};
 
-  userTokenRefresh ??= refreshStoredAccessToken().finally(() => {
-    userTokenRefresh = null;
-  });
-  const refreshed = await userTokenRefresh;
+  const refreshed = await refreshStoredAccessToken();
   return refreshed ? {'X-User-Token': refreshed} : {};
 }
 

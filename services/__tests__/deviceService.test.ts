@@ -34,8 +34,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { AUTH } from '@/constants/auth';
 import { TEXT } from '@/constants/text';
-import { getUserTokenHeader } from '@/services/authService';
-import { SessionExpiredError, registerLoggedInDevice } from '@/services/deviceService';
+import { getUserTokenHeader, restoreSession } from '@/services/authService';
+import { DeviceOwnerMismatchError, SessionExpiredError, registerLoggedInDevice } from '@/services/deviceService';
 
 const REAL_USER = { sub: 's1', staffId: '1234', email: 'a@psu.ac.th', name: 'A' };
 const DEMO = { ...REAL_USER, isDemo: true };
@@ -113,6 +113,15 @@ describe('getUserTokenHeader', () => {
     expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
   });
 
+  it('shares one refresh between restoreSession and concurrent getUserTokenHeader calls', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() - 1000, refresh: 'r1' });
+    const [user, a, b] = await Promise.all([restoreSession(), getUserTokenHeader(), getUserTokenHeader()]);
+    expect(user).toBeTruthy();
+    expect(a).toEqual({ 'X-User-Token': NEW });
+    expect(b).toEqual({ 'X-User-Token': NEW });
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
+  });
+
   it('returns {} when the refresh fails or there is nothing to refresh with', async () => {
     await seed({ token: OLD, expiresAt: Date.now() - 1000 });
     expect(await getUserTokenHeader()).toEqual({});
@@ -165,12 +174,41 @@ describe('registerLoggedInDevice', () => {
     expect(err.message).not.toContain('SECRET');
   });
 
-  it('keeps other failures (403 owner mismatch) as ordinary errors', async () => {
+  it('turns the real gateway 401 body (error.details.code BROADCAST_ERR_SESSION) into SessionExpiredError', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() + 3_600_000 });
+    registerStatus = 401;
+    registerBody = {
+      data: null,
+      error: { status: 401, name: 'UnauthorizedError', message: 'bad session', details: { code: 'BROADCAST_ERR_SESSION' } },
+    };
+    const err = await registerLoggedInDevice(REAL_USER as never).catch((e) => e);
+    expect(err).toBeInstanceOf(SessionExpiredError);
+  });
+
+  it('does not treat an unrelated 401 as a session rejection', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() + 3_600_000 });
+    registerStatus = 401;
+    registerBody = { data: null, error: { status: 401, details: { code: 'OTHER' } } };
+    const err = await registerLoggedInDevice(REAL_USER as never).catch((e) => e);
+    expect(err).not.toBeInstanceOf(SessionExpiredError);
+  });
+
+  it('turns 403 DEVICE_ERR_OWNER into DeviceOwnerMismatchError', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() + 3_600_000 });
+    registerStatus = 403;
+    registerBody = { data: null, error: { status: 403, name: 'ForbiddenError', message: 'owner', details: { code: 'DEVICE_ERR_OWNER' } } };
+    const err = await registerLoggedInDevice(REAL_USER as never).catch((e) => e);
+    expect(err).toBeInstanceOf(DeviceOwnerMismatchError);
+    expect(err.message).toBe(TEXT.DEVICE_OWNER_MISMATCH_RELOGIN);
+  });
+
+  it('keeps other 403 failures as ordinary errors', async () => {
     await seed({ token: OLD, expiresAt: Date.now() + 3_600_000 });
     registerStatus = 403;
     registerBody = { message: 'owner mismatch' };
     const err = await registerLoggedInDevice(REAL_USER as never).catch((e) => e);
     expect(err).not.toBeInstanceOf(SessionExpiredError);
+    expect(err).not.toBeInstanceOf(DeviceOwnerMismatchError);
     expect(err.message).toContain('owner mismatch');
   });
 });

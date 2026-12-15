@@ -4,6 +4,7 @@ import {TEXT} from '../constants/text';
 import type {AuthUser} from '../models/types';
 import * as authService from '../services/authService';
 import {
+  DeviceOwnerMismatchError,
   registerLoggedInDevice,
   SessionExpiredError,
   retryPendingUnregister,
@@ -108,6 +109,12 @@ const FOREGROUND_REGISTER_INTERVAL_MS = 30 * 60 * 1000;
 let lastDeviceRegisterAt = 0;
 let sessionPromptShown = false;
 
+/** A new sign-in (or sign-out) starts over: the next rejection may prompt again. */
+function resetSessionPrompt() {
+  sessionPromptShown = false;
+  lastDeviceRegisterAt = 0;
+}
+
 function registerDeviceInBackground(user: AuthUser | null, options: {onlyIfStale?: boolean} = {}) {
   // A demo session has no real staff id to send pushes to.
   if (!user || isDemoUser(user)) {
@@ -121,16 +128,20 @@ function registerDeviceInBackground(user: AuthUser | null, options: {onlyIfStale
   lastDeviceRegisterAt = now;
 
   registerLoggedInDevice(user).catch((error) => {
-    // A failed attempt must not hold the next foreground back for half an hour.
-    lastDeviceRegisterAt = 0;
-    if (error instanceof SessionExpiredError) {
-      // The gateway no longer accepts this sign-in: ask once to sign in again.
+    if (error instanceof SessionExpiredError || error instanceof DeviceOwnerMismatchError) {
+      // Retrying cannot help until the person signs in again: keep the 30-minute
+      // gate (lastDeviceRegisterAt stays at now) and ask once. No auto sign-out.
+      lastDeviceRegisterAt = Date.now();
       if (!sessionPromptShown) {
         sessionPromptShown = true;
-        Alert.alert(TEXT.SESSION_EXPIRED_RELOGIN);
+        Alert.alert(
+          error instanceof SessionExpiredError ? TEXT.SESSION_EXPIRED_RELOGIN : TEXT.DEVICE_OWNER_MISMATCH_RELOGIN,
+        );
       }
       return;
     }
+    // A failed attempt must not hold the next foreground back for half an hour.
+    lastDeviceRegisterAt = 0;
     if (process.env.NODE_ENV !== 'production') {
       console.warn('[push] device registration failed', error);
     }
@@ -288,6 +299,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         try {
           const signedInUser = await authService.completeWebLogin(params);
           setUser(signedInUser);
+          resetSessionPrompt();
           registerDeviceInBackground(signedInUser);
           // Awaited on the login path, unlike on restore: the verdict decides
           // which home screen this person gets, and settling it before `loading`
@@ -307,6 +319,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
           .login()
           .then(async (signedInUser) => {
             setUser(signedInUser);
+            resetSessionPrompt();
             registerDeviceInBackground(signedInUser);
             await verifyEligibility(resolveStaffId(signedInUser));
           })
@@ -337,6 +350,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
           clearNotificationsForSignOut(),
         ]);
         await authService.logout();
+        resetSessionPrompt();
         setUser(null);
         // Abandon any check still in flight, so its late reply cannot stamp a
         // verdict onto the signed-out state.

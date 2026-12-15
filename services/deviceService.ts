@@ -258,14 +258,44 @@ export class SessionExpiredError extends Error {
   }
 }
 
+/** The gateway refused because this device belongs to another account (403 `DEVICE_ERR_OWNER`). */
+export class DeviceOwnerMismatchError extends Error {
+  constructor() {
+    super(TEXT.DEVICE_OWNER_MISMATCH_RELOGIN);
+    this.name = "DeviceOwnerMismatchError";
+  }
+}
+
+type GatewayErrorBody = {
+  code?: unknown;
+  error?: { code?: unknown; details?: { code?: unknown } };
+};
+
+async function readErrorBody(response: Response): Promise<GatewayErrorBody | null> {
+  try {
+    return (await response.clone().json()) as GatewayErrorBody;
+  } catch {
+    return null;
+  }
+}
+
 async function isSessionRejection(response: Response) {
   if (response.status !== 401) return false;
-  try {
-    const json = (await response.clone().json()) as { code?: unknown; error?: { code?: unknown } };
-    return json.code === "session" || json.error?.code === "session";
-  } catch {
-    return false;
-  }
+  const json = await readErrorBody(response);
+  if (!json) return false;
+  // Real gateway body: {data:null, error:{status:401, details:{code:'BROADCAST_ERR_SESSION'}}};
+  // 'session' (top-level or error.code) is kept as a fallback.
+  return (
+    json.error?.details?.code === "BROADCAST_ERR_SESSION" ||
+    json.code === "session" ||
+    json.error?.code === "session"
+  );
+}
+
+async function isOwnerMismatch(response: Response) {
+  if (response.status !== 403) return false;
+  const json = await readErrorBody(response);
+  return json?.error?.details?.code === "DEVICE_ERR_OWNER";
 }
 
 async function registerDevice(
@@ -310,6 +340,10 @@ async function registerDevice(
 
   if (await isSessionRejection(response)) {
     throw new SessionExpiredError();
+  }
+
+  if (await isOwnerMismatch(response)) {
+    throw new DeviceOwnerMismatchError();
   }
 
   if (!response.ok) {
