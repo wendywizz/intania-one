@@ -476,7 +476,13 @@ export async function submitForgetApprove(data: SubmitTimestampApproveData) {
   const url = createTimestampUrl("/approve-submit");
   const jsonData = await requestJson<JsonMap>(url, {
     method: "PUT",
-    body: JSON.stringify(data),
+    // A request with no arrival / departure time sends null for it, not "": the
+    // site must hear "no time", never midnight (ticket 014).
+    body: JSON.stringify({
+      ...data,
+      intime: data.intime?.trim() ? data.intime : null,
+      outtime: data.outtime?.trim() ? data.outtime : null,
+    }),
   });
   ensureSuccess(jsonData);
 

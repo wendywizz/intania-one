@@ -296,6 +296,16 @@ export function moduleDisabledMessage(error: unknown) {
   return isModuleDisabled(error) ? moduleDisabledText((error as Error).message) : "";
 }
 
+/** The Thai sentence a 4xx envelope carries, or '' when there is none. */
+function refusalMessage(text: string) {
+  try {
+    const body = JSON.parse(text) as { message?: unknown; error?: { message?: unknown } };
+    return thaiOnly(body?.message) || thaiOnly(body?.error?.message);
+  } catch {
+    return "";
+  }
+}
+
 export async function requestJson<T = JsonMap>(
   url: string,
   init?: RequestInit,
@@ -334,6 +344,15 @@ export async function requestJson<T = JsonMap>(
       }
     }
     if (response.status === 503) reportNetworkFailure({ ...failure, status: 503 });
+
+    // A 4xx is the site refusing this request (scooba answers 422 with
+    // `{ success:false, message, error:{ message } }`): its Thai sentence is the
+    // reason the person needs, so show it instead of "เซิร์ฟเวอร์ขัดข้อง". 5xx and
+    // wording that is not Thai stay the generic message.
+    if (response.status >= 400 && response.status < 500 && text) {
+      const refusal = refusalMessage(text);
+      if (refusal) throw new Error(refusal);
+    }
 
     throw new Error(TEXT.SERVICE_ERROR_SERVER);
   }

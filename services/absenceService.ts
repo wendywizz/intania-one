@@ -139,11 +139,22 @@ export async function uploadMedFile(
     throw new Error(TEXT.SERVICE_ERROR_PROCESS_FAILED);
   }
 
-  const jsonData = JSON.parse(body) as JsonMap;
-
   if (!response.ok) {
-    throw new Error(String(jsonData.message ?? TEXT.SERVICE_ERROR_PROCESS_FAILED));
+    // A 5xx is a fault (its body may be a proxy's HTML page): say so rather than
+    // let a JSON parse error reach the person.
+    if (response.status >= 500) {
+      throw new Error(TEXT.SERVICE_ERROR_SERVER);
+    }
+    let refusal: unknown;
+    try {
+      refusal = (JSON.parse(body) as JsonMap).message;
+    } catch {
+      // Not JSON: fall through to the generic text.
+    }
+    throw new Error(String(refusal ?? TEXT.SERVICE_ERROR_PROCESS_FAILED));
   }
+
+  const jsonData = JSON.parse(body) as JsonMap;
 
   ensureSuccess(jsonData);
 
@@ -203,6 +214,7 @@ export async function updateData(
     await uploadMedFile(endpoint, options.fileUpload, {
       file_name: fileName,
       old_file_name: data.old_file_upload,
+      type: absenceType,
     });
   }
 
