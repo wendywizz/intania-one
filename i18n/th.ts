@@ -253,6 +253,7 @@ export const TH = {
   AUTH_DEMO_PASSWORD: 'รหัสผ่าน (Password)',
   AUTH_DEMO_SUBMIT: 'เข้าสู่ระบบ (Sign in)',
   SESSION_EXPIRED_RELOGIN: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
+  ABSENCE_UPLOAD_NOT_OWNER: 'ไม่สามารถอัปโหลดไฟล์นี้ได้ เนื่องจากไม่ใช่ไฟล์ของบัญชีที่เข้าสู่ระบบ',
   DEVICE_OWNER_MISMATCH_RELOGIN: 'อุปกรณ์นี้ลงทะเบียนกับบัญชีอื่นอยู่ กรุณาเข้าสู่ระบบใหม่ด้วยบัญชีของคุณเอง',
   AUTH_DEMO_INVALID: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (Incorrect username or password)',
 

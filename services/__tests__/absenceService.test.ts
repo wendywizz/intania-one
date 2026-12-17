@@ -6,6 +6,7 @@
  * hand from the gateway routes (scooba-service routes/absence.js, ticket 016).
  */
 import { TEXT } from '@/constants/text';
+import { getUserTokenHeader } from '@/services/authService';
 import {
   addData,
   addabsenceData,
@@ -30,6 +31,12 @@ import {
 jest.mock('expo-file-system/legacy', () => ({
   EncodingType: { Base64: 'base64' },
   readAsStringAsync: jest.fn(async () => 'QkFTRTY0'),
+}));
+
+// The sign-in token is the real authService's job (tested in deviceService.test.ts);
+// here only that uploadMedFile asks for it and puts it on the wire.
+jest.mock('@/services/authService', () => ({
+  getUserTokenHeader: jest.fn(async () => ({ 'X-User-Token': 'tok-SECRET' })),
 }));
 
 let fetchMock: jest.Mock;
@@ -59,6 +66,7 @@ beforeEach(() => {
   fetchMock = jest.fn();
   globalThis.fetch = fetchMock as unknown as typeof fetch;
   jest.spyOn(console, 'warn').mockImplementation(() => {});
+  (getUserTokenHeader as jest.Mock).mockResolvedValue({ 'X-User-Token': 'tok-SECRET' });
 });
 
 afterEach(() => {
@@ -305,6 +313,35 @@ describe('uploadMedFile', () => {
     answer(422, { success: false, message: 'ไฟล์แนบไม่ถูกต้อง' });
 
     await expect(uploadMedFile('https://x.test/api/absence', file)).rejects.toThrow('ไฟล์แนบไม่ถูกต้อง');
+  });
+
+  it('sends the sign-in token (X-User-Token) so the gateway can bind the file to the caller (ticket 023)', async () => {
+    answer(200, { success: true, message: 'ok', data: {} });
+
+    await uploadMedFile('https://x.test/api/absence', file);
+
+    expect(sentAt().headers['X-User-Token']).toBe('tok-SECRET');
+  });
+
+  it('sends no token header when there is none (demo / signed out) and still posts', async () => {
+    (getUserTokenHeader as jest.Mock).mockResolvedValue({});
+    answer(200, { success: true, message: 'ok', data: {} });
+
+    await uploadMedFile('https://x.test/api/absence', file);
+
+    expect(sentAt().headers['X-User-Token']).toBeUndefined();
+  });
+
+  it('a 401 asks the person to sign in again', async () => {
+    answer(401, { error: { message: 'token expired', code: 'session' } });
+
+    await expect(uploadMedFile('https://x.test/api/absence', file)).rejects.toThrow(TEXT.SESSION_EXPIRED_RELOGIN);
+  });
+
+  it('a 403 says the file does not belong to the signed-in account', async () => {
+    answer(403, { error: { message: 'forbidden' } });
+
+    await expect(uploadMedFile('https://x.test/api/absence', file)).rejects.toThrow(TEXT.ABSENCE_UPLOAD_NOT_OWNER);
   });
 
   it('an empty body is a failed process', async () => {

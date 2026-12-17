@@ -237,6 +237,7 @@ export const EN_PART_1 = {
   AUTH_DEMO_PASSWORD: 'Password',
   AUTH_DEMO_SUBMIT: 'Sign in',
   SESSION_EXPIRED_RELOGIN: 'Please sign in again',
+  ABSENCE_UPLOAD_NOT_OWNER: 'This file cannot be uploaded because it does not belong to the signed-in account.',
   DEVICE_OWNER_MISMATCH_RELOGIN: 'This device is registered to another account. Please sign in again with your own account.',
   AUTH_DEMO_INVALID: 'Incorrect username or password',
 

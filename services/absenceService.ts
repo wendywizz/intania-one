@@ -9,6 +9,7 @@ import { ensureSuccess, fetchWithTimeout, requestJson, type JsonMap, type ListRe
 import { ENDPOINTS } from "../constants/endpoints";
 import { TEXT } from "../constants/text";
 import { thaiOnly } from "../utils/thai-message";
+import { getUserTokenHeader } from "./authService";
 
 const DEFAULT_DISPLAY_LENGTH = 10;
 
@@ -129,8 +130,11 @@ export async function uploadMedFile(
   });
   formData.append("image", imageBase64);
 
+  // The gateway ties file_name to the signed-in staff id (ticket 023), so it has to
+  // know who is asking. The token is only placed on the request, never logged.
   const response = await fetchWithTimeout(endpoint, {
     method: "POST",
+    headers: { ...(await getUserTokenHeader()) },
     body: formData,
   });
   const body = await response.text();
@@ -140,6 +144,8 @@ export async function uploadMedFile(
   }
 
   if (!response.ok) {
+    if (response.status === 401) throw new Error(TEXT.SESSION_EXPIRED_RELOGIN);
+    if (response.status === 403) throw new Error(TEXT.ABSENCE_UPLOAD_NOT_OWNER);
     // A 5xx is a fault (its body may be a proxy's HTML page): say so rather than
     // let a JSON parse error reach the person.
     if (response.status >= 500) {
