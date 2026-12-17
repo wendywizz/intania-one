@@ -10,7 +10,6 @@ import { ENDPOINTS } from "../constants/endpoints";
 import { TEXT } from "../constants/text";
 import { thaiOnly } from "../utils/thai-message";
 import { getUserTokenHeader } from "./authService";
-import { SessionExpiredError } from "./sessionExpiredError";
 
 const DEFAULT_DISPLAY_LENGTH = 10;
 
@@ -147,10 +146,9 @@ export async function uploadMedFile(
 
   if (!response.ok) {
     if (response.status === 401) {
-      // No token to send means the session cannot be renewed (no refresh token,
-      // e.g. signed in before offline_access was requested): the screen takes
-      // the person to login. A rejected token stays a plain error.
-      if (Object.keys(userTokenHeader).length === 0) throw new SessionExpiredError();
+      // A session that cannot be renewed never gets here: getUserTokenHeader
+      // rejects with SessionExpiredError first. A 401 is a plain error (a demo
+      // account sends no token and must not be signed out by it).
       throw new Error(TEXT.SESSION_EXPIRED_RELOGIN);
     }
     if (response.status === 403) throw new Error(TEXT.ABSENCE_UPLOAD_NOT_OWNER);

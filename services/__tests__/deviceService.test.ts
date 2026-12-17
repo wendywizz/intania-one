@@ -48,6 +48,10 @@ let registerStatus = 200;
 let registerBody: unknown = {};
 let unregisterStatus = 200;
 let unregisterBody: unknown = {};
+// The SSO token endpoint: a normal grant by default, or a rejection / outage.
+let tokenStatus = 200;
+let tokenBody: unknown = { access_token: NEW, refresh_token: 'r2', expires_in: 3600 };
+let tokenNetworkDown = false;
 
 function jsonResponse(status: number, body: unknown) {
   return {
@@ -68,6 +72,9 @@ beforeEach(async () => {
   registerBody = {};
   unregisterStatus = 200;
   unregisterBody = {};
+  tokenStatus = 200;
+  tokenBody = { access_token: NEW, refresh_token: 'r2', expires_in: 3600 };
+  tokenNetworkDown = false;
   (Platform as { OS: string }).OS = 'android';
   globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -75,7 +82,8 @@ beforeEach(async () => {
     if (url.includes('unregister')) return jsonResponse(unregisterStatus, unregisterBody);
     if (url.includes('register-device')) return jsonResponse(registerStatus, registerBody);
     if (/token/i.test(url) && init?.method === 'POST') {
-      return jsonResponse(200, { access_token: NEW, refresh_token: 'r2', expires_in: 3600 });
+      if (tokenNetworkDown) throw new TypeError('Network request failed');
+      return jsonResponse(tokenStatus, tokenBody);
     }
     if (/userinfo/i.test(url)) return jsonResponse(200, { sub: 's1', email: 'a@psu.ac.th' });
     return jsonResponse(200, { token_endpoint: 'https://sso.test/token', userinfo_endpoint: 'https://sso.test/userinfo' });
@@ -127,9 +135,50 @@ describe('getUserTokenHeader', () => {
     expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
   });
 
-  it('returns {} when the refresh fails or there is nothing to refresh with', async () => {
+  // 025 review MED-3: only a session that truly cannot be renewed asks for a
+  // new sign-in; an outage must stay a retryable, plain failure.
+  it('rejects with SessionExpiredError when the token expired and there is no refresh token', async () => {
     await seed({ token: OLD, expiresAt: Date.now() - 1000 });
-    expect(await getUserTokenHeader()).toEqual({});
+    await expect(getUserTokenHeader()).rejects.toBeInstanceOf(SessionExpiredError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('rejects with SessionExpiredError when the SSO rejects the refresh token (invalid_grant)', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() - 1000, refresh: 'r1' });
+    tokenStatus = 400;
+    tokenBody = { error: 'invalid_grant', error_description: 'refresh token revoked' };
+    const err = await getUserTokenHeader().catch((e) => e);
+    expect(err).toBeInstanceOf(SessionExpiredError);
+    expect(err.message).toBe(TEXT.SESSION_EXPIRED_RELOGIN);
+    expect(String(err.message)).not.toContain('SECRET');
+  });
+
+  it('rejects with a plain, retryable error when the token endpoint is unreachable', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() - 1000, refresh: 'r1' });
+    tokenNetworkDown = true;
+    const err = await getUserTokenHeader().catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(SessionExpiredError);
+    expect(String(err.message)).not.toContain('SECRET');
+    // The stored session survives, so the next attempt can succeed.
+    expect(await AsyncStorage.getItem(AUTH.storageKeys.refreshToken)).toBe('r1');
+  });
+
+  it('rejects with a plain error when the token endpoint answers 5xx', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() - 1000, refresh: 'r1' });
+    tokenStatus = 503;
+    tokenBody = { error: 'temporarily_unavailable' };
+    const err = await getUserTokenHeader().catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(SessionExpiredError);
+  });
+
+  it('recovers on the next call once the token endpoint is back', async () => {
+    await seed({ token: OLD, expiresAt: Date.now() - 1000, refresh: 'r1' });
+    tokenNetworkDown = true;
+    await expect(getUserTokenHeader()).rejects.toThrow();
+    tokenNetworkDown = false;
+    expect(await getUserTokenHeader()).toEqual({ 'X-User-Token': NEW });
   });
 
   it('returns {} with no token', async () => {

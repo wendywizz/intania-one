@@ -6,7 +6,7 @@ import { Image } from "expo-image";
 import { openBrowserAsync } from "expo-web-browser";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { navReplace } from "@/utils/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -35,6 +35,7 @@ import { LoadingAnimate } from "@/components/loading-animate";
 import { ScreenHeader } from "@/components/screen-header";
 import { SectionCard } from "@/components/section-card";
 import { UserAvatar } from "@/components/user-avatar";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SelectSheet } from "@/components/ui/select-sheet";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -538,6 +539,10 @@ export default function SickScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   const [isConfirmVisible, setIsConfirmVisible] = useState(false);
+  // The session can no longer be renewed: ask before signing out so the form
+  // the person typed is not thrown away unasked.
+  const [isSessionExpiredVisible, setIsSessionExpiredVisible] = useState(false);
+  const isSigningOutRef = useRef(false);
   const [isRemoveConfirmVisible, setIsRemoveConfirmVisible] = useState(false);
   const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
   const [viewerFile, setViewerFile] = useState({ name: "", url: "" });
@@ -920,17 +925,16 @@ export default function SickScreen() {
         router.replace("/absence/pending");
       }, 1500);
     } catch (error) {
-      setToastType("error");
-      setToastMessage(
-        error instanceof Error ? error.message : TEXT.ABSENCE_SICK_SUBMIT_ERROR_MESSAGE,
-      );
       if (error instanceof SessionExpiredError) {
-        // The session cannot be renewed (no refresh token): say so, then take
-        // the person to login instead of leaving them on a dead end. Only here,
-        // never at app start.
-        setTimeout(() => {
-          void signOut().finally(() => navReplace("/"));
-        }, 2000);
+        // The session cannot be renewed: offer to sign in again (see
+        // handleSessionExpiredLogin). Never signs out by itself, and never at
+        // app start.
+        setIsSessionExpiredVisible(true);
+      } else {
+        setToastType("error");
+        setToastMessage(
+          error instanceof Error ? error.message : TEXT.ABSENCE_SICK_SUBMIT_ERROR_MESSAGE,
+        );
       }
     } finally {
       setIsSubmitting(false);
@@ -952,10 +956,23 @@ export default function SickScreen() {
     leaveDayCount,
     reason,
     selectedFile,
-    signOut,
     startDate,
     userId,
   ]);
+
+  const handleSessionExpiredLogin = useCallback(() => {
+    if (isSigningOutRef.current) {
+      return;
+    }
+
+    isSigningOutRef.current = true;
+    signOut()
+      .catch(() => {})
+      .finally(() => {
+        isSigningOutRef.current = false;
+        navReplace("/");
+      });
+  }, [signOut]);
 
   const handleRemove = useCallback(() => {
     if (!isEditMode || !editId || isSubmitting || isRemoving) {
@@ -1395,6 +1412,15 @@ export default function SickScreen() {
           )}
         </View>
       </KeyboardAvoider>
+
+      <ConfirmDialog
+        visible={isSessionExpiredVisible}
+        title={TEXT.SESSION_EXPIRED_RELOGIN}
+        confirmLabel={TEXT.AUTH_LOGIN}
+        cancelLabel={TEXT.CANCEL}
+        onConfirm={handleSessionExpiredLogin}
+        onCancel={() => setIsSessionExpiredVisible(false)}
+      />
 
       <Modal
         transparent

@@ -399,8 +399,9 @@ async function sendUnregister(deviceId: string): Promise<"ok" | "session" | "fai
     // A rejected session will never succeed on retry (the token is gone or
     // expired), so tell the caller to drop it rather than queue it forever.
     return (await isSessionRejection(response)) ? "session" : "failed";
-  } catch {
-    return "failed";
+  } catch (error) {
+    // No renewable session: a retry cannot succeed either.
+    return error instanceof SessionExpiredError ? "session" : "failed";
   } finally {
     clearTimeout(timer);
   }

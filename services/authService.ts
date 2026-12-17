@@ -9,6 +9,7 @@ import {METRO_PROXY_ENDPOINTS} from '../constants/endpoints';
 import {TEXT} from '../constants/text';
 import type {AuthUser} from '../models/types';
 import {fetchApi} from './api';
+import {SessionExpiredError} from './sessionExpiredError';
 import {DEMO_MODE_ENABLED, DEMO_USER, enterDemoMode, exitDemoMode, isDemoUser, matchesDemoCredentials} from './demo/demoMode';
 
 type TokenResponse = {
@@ -174,6 +175,16 @@ async function getOAuthErrorMessage(response: Response, fallback: string) {
     } catch {
       return [fallback, statusText].filter(Boolean).join(': ');
     }
+  }
+}
+
+async function isInvalidGrant(response: Response) {
+  if (response.status !== 400 && response.status !== 401) return false;
+  try {
+    const json = (await response.clone().json()) as Record<string, unknown>;
+    return json.error === 'invalid_grant';
+  } catch {
+    return false;
   }
 }
 
@@ -532,6 +543,10 @@ async function exchangeRefreshToken(refreshToken: string): Promise<TokenResponse
   }, 'refresh access token');
 
   if (!response.ok) {
+    // Only a refusal of the grant itself means the person must sign in again.
+    // Any other failure (5xx, gateway page) is the SSO having a bad moment and
+    // stays a plain, retryable error.
+    if (await isInvalidGrant(response)) throw new SessionExpiredError();
     throw new Error(await getOAuthErrorMessage(response, 'Unable to refresh access token'));
   }
 
@@ -709,7 +724,8 @@ let sessionRefresh: Promise<AuthUser> | null = null;
 function refreshSession(): Promise<AuthUser> {
   sessionRefresh ??= (async () => {
     const refreshToken = await AsyncStorage.getItem(AUTH.storageKeys.refreshToken);
-    if (!refreshToken) throw new Error('No refresh token');
+    // Nothing to renew the session with (e.g. signed in before offline_access was requested).
+    if (!refreshToken) throw new SessionExpiredError();
     return persistTokenUser(await exchangeRefreshToken(refreshToken));
   })().finally(() => {
     sessionRefresh = null;
@@ -730,19 +746,22 @@ async function isAccessTokenFresh(token: string) {
   return expiresAt !== null && expiresAt - TOKEN_EXPIRY_SKEW_MS > Date.now();
 }
 
-async function refreshStoredAccessToken(): Promise<string | null> {
-  try {
-    await refreshSession();
-    return await getAccessToken();
-  } catch {
-    return null;
-  }
+async function refreshStoredAccessToken(): Promise<string> {
+  await refreshSession();
+  const token = await getAccessToken();
+  if (!token) throw new SessionExpiredError();
+  return token;
 }
 
 /**
  * `{'X-User-Token': <PSU SSO access token>}` for the calls scooba-service must
  * verify (register-device, /api/broadcast/*). Refreshes the token when it has
- * expired. `{}` for a demo account or when there is no usable token.
+ * expired. `{}` for a demo account or when signed out.
+ *
+ * Rejects with SessionExpiredError when the token expired and cannot be renewed
+ * (no refresh token, or the SSO rejected it): the person must sign in again.
+ * Any other refresh failure (network, 5xx) rejects with a plain Error so the
+ * caller can retry; it must never be mistaken for an expired session.
  *
  * Added per call, never in appHeaders (which must not carry a credential), and
  * the value must never be logged or handed to errorReporting/telemetry.
@@ -753,8 +772,7 @@ export async function getUserTokenHeader(): Promise<Record<string, string>> {
 
   if (await isAccessTokenFresh(token)) return {'X-User-Token': token};
 
-  const refreshed = await refreshStoredAccessToken();
-  return refreshed ? {'X-User-Token': refreshed} : {};
+  return {'X-User-Token': await refreshStoredAccessToken()};
 }
 
 export async function logout() {
