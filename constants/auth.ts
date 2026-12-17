@@ -36,7 +36,9 @@ export const AUTH = {
   nativeRedirectUrl: createAuthRedirectUrl(),
   webRedirectUrl: OPENID_CONFIG.webRedirectUrl || createAuthRedirectUrl(),
   webRedirectPath: AUTH_REDIRECT_PATH,
-  scopes: ['openid', 'profile', 'email', 'psu_profile'],
+  // offline_access: the SSO (Authentik) issues a refresh token only when asked, and
+  // without one the access token cannot be renewed once it expires.
+  scopes: ['openid', 'profile', 'email', 'psu_profile', 'offline_access'],
   endpoints: {
     authorize: OPENID_AUTHORIZE_URL,
     token: OPENID_TOKEN_URL,

@@ -7,6 +7,7 @@
  */
 import { TEXT } from '@/constants/text';
 import { getUserTokenHeader } from '@/services/authService';
+import { SessionExpiredError } from '@/services/sessionExpiredError';
 import {
   addData,
   addabsenceData,
@@ -330,6 +331,25 @@ describe('uploadMedFile', () => {
     await uploadMedFile('https://x.test/api/absence', file);
 
     expect(sentAt().headers['X-User-Token']).toBeUndefined();
+  });
+
+  it('a 401 with no sign-in token to send (no refresh token, ticket 025) is a SessionExpiredError the screen can act on', async () => {
+    (getUserTokenHeader as jest.Mock).mockResolvedValue({});
+    answer(401, { error: { message: 'token missing', code: 'session' } });
+
+    const err = await uploadMedFile('https://x.test/api/absence', file).catch((e) => e);
+
+    expect(err).toBeInstanceOf(SessionExpiredError);
+    expect(err.message).toBe(TEXT.SESSION_EXPIRED_RELOGIN);
+  });
+
+  it('a 401 even though a token was sent stays a plain error (no automatic sign-out)', async () => {
+    answer(401, { error: { message: 'token rejected', code: 'session' } });
+
+    const err = await uploadMedFile('https://x.test/api/absence', file).catch((e) => e);
+
+    expect(err).not.toBeInstanceOf(SessionExpiredError);
+    expect(err.message).toBe(TEXT.SESSION_EXPIRED_RELOGIN);
   });
 
   it('a 401 asks the person to sign in again', async () => {

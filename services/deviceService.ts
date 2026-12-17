@@ -11,6 +11,7 @@ import { TEXT } from "@/constants/text";
 import type { AuthUser } from "@/models/types";
 import { fetchApi } from "./api";
 import { getUserTokenHeader } from "./authService";
+import { SessionExpiredError } from "./sessionExpiredError";
 import { INSTALL_ID_STORAGE_KEY, loadInstallId } from "./appHeaders";
 import { reportPermission } from './usageTelemetry';
 
@@ -250,13 +251,9 @@ async function getPushRegistrationToken(): Promise<PushRegistrationToken> {
   }
 }
 
-/** The gateway rejected the sign-in token (401 code `session`): the person must sign in again. */
-export class SessionExpiredError extends Error {
-  constructor() {
-    super(TEXT.SESSION_EXPIRED_RELOGIN);
-    this.name = "SessionExpiredError";
-  }
-}
+// The gateway rejected the sign-in token (401 code `session`): the person must
+// sign in again. Lives in its own module so absenceService can raise it too.
+export { SessionExpiredError };
 
 /** The gateway refused because this device belongs to another account (403 `DEVICE_ERR_OWNER`). */
 export class DeviceOwnerMismatchError extends Error {

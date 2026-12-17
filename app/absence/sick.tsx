@@ -29,6 +29,7 @@ import { TipAlert } from "@/components/ui/tip-alert";
 import { Toggle } from "@/components/ui/toggle";
 import { useHolidays } from "@/hooks/use-holidays";
 import { afterSheetClosed } from "@/hooks/use-pop-animation";
+import { SessionExpiredError } from "@/services/sessionExpiredError";
 import { ErrorState } from "@/components/error-state";
 import { LoadingAnimate } from "@/components/loading-animate";
 import { ScreenHeader } from "@/components/screen-header";
@@ -490,7 +491,7 @@ export default function SickScreen() {
   const bottomBarPadding = useActionBarBottomPadding();
   const styles = useThemedStyles(makeStyles);
   const gutter = useScreenGutter();
-  const { user: authUser } = useAuth();
+  const { user: authUser, signOut } = useAuth();
   const params = useLocalSearchParams<{
     id?: string;
     item?: string;
@@ -923,6 +924,14 @@ export default function SickScreen() {
       setToastMessage(
         error instanceof Error ? error.message : TEXT.ABSENCE_SICK_SUBMIT_ERROR_MESSAGE,
       );
+      if (error instanceof SessionExpiredError) {
+        // The session cannot be renewed (no refresh token): say so, then take
+        // the person to login instead of leaving them on a dead end. Only here,
+        // never at app start.
+        setTimeout(() => {
+          void signOut().finally(() => navReplace("/"));
+        }, 2000);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -943,6 +952,7 @@ export default function SickScreen() {
     leaveDayCount,
     reason,
     selectedFile,
+    signOut,
     startDate,
     userId,
   ]);
