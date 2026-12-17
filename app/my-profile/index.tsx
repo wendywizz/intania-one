@@ -23,7 +23,7 @@ import type { Person } from '@/models/types';
 import { isModuleDisabled } from '@/services/api';
 import { getMyProfile, uploadMyProfilePhoto } from '@/services/myProfileService';
 import { getUnreadNotificationCount } from '@/services/notificationService';
-import { usePopAnimation } from '@/hooks/use-pop-animation';
+import { afterSheetClosed, usePopAnimation } from '@/hooks/use-pop-animation';
 import { boxShadow } from '@/constants/shadows';
 import { reportPermission } from '@/services/usageTelemetry';
 
@@ -169,6 +169,7 @@ export default function MyProfileScreen() {
 
   async function handleTakePhoto() {
     setShowPhotoMenu(false);
+    await afterSheetClosed();
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     reportPermission('camera', permission);
     if (!permission.granted) {
@@ -188,6 +189,7 @@ export default function MyProfileScreen() {
 
   async function handleChooseFromLibrary() {
     setShowPhotoMenu(false);
+    await afterSheetClosed();
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     reportPermission('photos', permission);
     if (!permission.granted) {

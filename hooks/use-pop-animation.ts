@@ -23,6 +23,19 @@ const OUT_MS = 140;
  * not present another Modal until this one is really gone (see
  * components/comp-ot/comp-ot-swap-offer-sheet.tsx). */
 export const POP_OUT_MS = OUT_MS;
+
+/** Slack on top of the sheet's own exit, for a slow frame. */
+export const AFTER_SHEET_CLOSED_MS = POP_OUT_MS + 80;
+
+/** Resolves once a 'pop' sheet that was just closed has really left the screen.
+ * Await it between `setVisible(false)` and presenting anything native (camera,
+ * permission alert, photo library, document picker) or another Modal: on iOS
+ * UIKit refuses to present over a Modal that is still mounted or dismissing,
+ * the picker promise never settles and a transparent Modal is left covering the
+ * app, which looks like a frozen app. */
+export function afterSheetClosed(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, AFTER_SHEET_CLOSED_MS));
+}
 const FROM_SCALE = 0.94;
 
 export type PopAnimation = {

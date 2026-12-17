@@ -5,11 +5,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { SelectSheet, type SelectSheetOption } from '@/components/ui/select-sheet';
 import { UserAvatar } from '@/components/user-avatar';
 import { TEXT } from '@/constants/text';
-import { POP_OUT_MS } from '@/hooks/use-pop-animation';
+import { AFTER_SHEET_CLOSED_MS } from '@/hooks/use-pop-animation';
 import type { CompOtEvent, CompOtSwapCandidates } from '@/services/compOtService';
-
-/** Slack on top of the sheet's own exit, for a slow frame. */
-const AFTER_SHEET_CLOSED_MS = POP_OUT_MS + 80;
 
 /** A shift the person has chosen to offer, with who/what it can be offered to. */
 export type CompOtSwapOffer = {

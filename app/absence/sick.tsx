@@ -28,6 +28,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { TipAlert } from "@/components/ui/tip-alert";
 import { Toggle } from "@/components/ui/toggle";
 import { useHolidays } from "@/hooks/use-holidays";
+import { afterSheetClosed } from "@/hooks/use-pop-animation";
 import { ErrorState } from "@/components/error-state";
 import { LoadingAnimate } from "@/components/loading-animate";
 import { ScreenHeader } from "@/components/screen-header";
@@ -724,6 +725,7 @@ export default function SickScreen() {
 
   const handlePickFile = useCallback(async () => {
     setIsSourceMenuOpen(false);
+    await afterSheetClosed();
 
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -742,6 +744,7 @@ export default function SickScreen() {
 
   const handlePickFromLibrary = useCallback(async () => {
     setIsSourceMenuOpen(false);
+    await afterSheetClosed();
 
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -768,6 +771,7 @@ export default function SickScreen() {
 
   const handleTakePhoto = useCallback(async () => {
     setIsSourceMenuOpen(false);
+    await afterSheetClosed();
 
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
