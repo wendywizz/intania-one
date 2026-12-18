@@ -1370,22 +1370,6 @@ export default function SickScreen() {
               <Pressable
                 accessibilityRole="button"
                 disabled={isSubmitting || isRemoving}
-                onPress={handleRemove}
-                style={[
-                  styles.deleteButton,
-                  isSubmitting || isRemoving ? styles.disabledButton : undefined,
-                ]}
-              >
-                {isRemoving ? (
-                  <ActivityIndicator color={c.textMuted} size="small" />
-                ) : null}
-                <ThemedText type="defaultSemiBold">
-                  {TEXT.SHARED_DELETE_THAI}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={isSubmitting || isRemoving}
                 onPress={handleSubmit}
                 style={[
                   styles.submitButton,
@@ -1403,6 +1387,22 @@ export default function SickScreen() {
                   type="defaultSemiBold"
                 >
                   {isSubmitting ? TEXT.ABSENCE_SUBMITTING_LABEL : TEXT.SHARED_UPDATE}
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isSubmitting || isRemoving}
+                onPress={handleRemove}
+                style={[
+                  styles.deleteButton,
+                  isSubmitting || isRemoving ? styles.disabledButton : undefined,
+                ]}
+              >
+                {isRemoving ? (
+                  <ActivityIndicator color={c.textMuted} size="small" />
+                ) : null}
+                <ThemedText type="defaultSemiBold">
+                  {TEXT.SHARED_DELETE_THAI}
                 </ThemedText>
               </Pressable>
             </View>

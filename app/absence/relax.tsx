@@ -1087,22 +1087,6 @@ export default function RelaxScreen() {
               <Pressable
                 accessibilityRole="button"
                 disabled={isSubmitting || isRemoving}
-                onPress={handleRemove}
-                style={[
-                  styles.deleteButton,
-                  isSubmitting || isRemoving ? styles.disabledButton : undefined,
-                ]}
-              >
-                {isRemoving ? (
-                  <ActivityIndicator color={c.textMuted} size="small" />
-                ) : null}
-                <ThemedText type="defaultSemiBold">
-                  {TEXT.SHARED_DELETE_THAI}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={isSubmitting || isRemoving}
                 onPress={handleSubmit}
                 style={[
                   styles.submitButton,
@@ -1120,6 +1104,22 @@ export default function RelaxScreen() {
                   type="defaultSemiBold"
                 >
                   {isEditMode ? TEXT.SHARED_UPDATE : TEXT.ABSENCE_SUBMIT_REQUEST}
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isSubmitting || isRemoving}
+                onPress={handleRemove}
+                style={[
+                  styles.deleteButton,
+                  isSubmitting || isRemoving ? styles.disabledButton : undefined,
+                ]}
+              >
+                {isRemoving ? (
+                  <ActivityIndicator color={c.textMuted} size="small" />
+                ) : null}
+                <ThemedText type="defaultSemiBold">
+                  {TEXT.SHARED_DELETE_THAI}
                 </ThemedText>
               </Pressable>
             </View>
