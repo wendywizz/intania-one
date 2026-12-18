@@ -27,14 +27,46 @@ export const POP_OUT_MS = OUT_MS;
 /** Slack on top of the sheet's own exit, for a slow frame. */
 export const AFTER_SHEET_CLOSED_MS = POP_OUT_MS + 80;
 
+/** On iOS: how long afterSheetClosed() waits for the Modal's own dismiss event
+ * before giving up on it (the event can go missing; never hang a picker). */
+export const MODAL_DISMISS_FALLBACK_MS = 1000;
+
+const dismissWaiters = new Set<() => void>();
+
+/** Hand this to the `onDismiss` of every <Modal> a sheet/menu is shown in. iOS
+ * calls it once the Modal's native dismiss has really finished, which is the
+ * moment afterSheetClosed() waits for. Android/web never call it. */
+export function notifyModalDismissed(): void {
+  const waiting = [...dismissWaiters];
+  dismissWaiters.clear();
+  waiting.forEach((done) => done());
+}
+
 /** Resolves once a 'pop' sheet that was just closed has really left the screen.
  * Await it between `setVisible(false)` and presenting anything native (camera,
  * permission alert, photo library, document picker) or another Modal: on iOS
- * UIKit refuses to present over a Modal that is still mounted or dismissing,
- * the picker promise never settles and a transparent Modal is left covering the
- * app, which looks like a frozen app. */
+ * UIKit presents the picker on a Modal view controller that is still dismissing
+ * and then takes the picker down with it, so the camera/library closes by
+ * itself or its promise never settles.
+ *
+ * iOS: waits for the Modal's onDismiss (see notifyModalDismissed), with
+ * MODAL_DISMISS_FALLBACK_MS as a safety net. A fixed timer cannot work there -
+ * the native dismiss finishes later than any delay we can guess.
+ * Android/web: <Modal onDismiss> does not exist, so keep the short fixed delay. */
 export function afterSheetClosed(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, AFTER_SHEET_CLOSED_MS));
+  return new Promise((resolve) => {
+    if (Platform.OS !== 'ios') {
+      setTimeout(resolve, AFTER_SHEET_CLOSED_MS);
+      return;
+    }
+    const done = () => {
+      clearTimeout(timer);
+      dismissWaiters.delete(done);
+      resolve();
+    };
+    const timer = setTimeout(done, MODAL_DISMISS_FALLBACK_MS);
+    dismissWaiters.add(done);
+  });
 }
 const FROM_SCALE = 0.94;
 

@@ -23,7 +23,7 @@ import type { Person } from '@/models/types';
 import { isModuleDisabled } from '@/services/api';
 import { getMyProfile, uploadMyProfilePhoto } from '@/services/myProfileService';
 import { getUnreadNotificationCount } from '@/services/notificationService';
-import { afterSheetClosed, usePopAnimation } from '@/hooks/use-pop-animation';
+import { afterSheetClosed, notifyModalDismissed, usePopAnimation } from '@/hooks/use-pop-animation';
 import { boxShadow } from '@/constants/shadows';
 import { reportPermission } from '@/services/usageTelemetry';
 
@@ -329,6 +329,7 @@ export default function MyProfileScreen() {
             visible={photoMenuAnim.isMounted}
             animationType="none"
             onRequestClose={() => setShowPhotoMenu(false)}
+            onDismiss={notifyModalDismissed}
           >
             <Animated.View style={[styles.menuFill, photoMenuAnim.backdropStyle]}>
               <Pressable style={styles.menuOverlay} onPress={() => setShowPhotoMenu(false)}>

@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { AppFonts } from '@/constants/fonts';
 import { useColors } from '@/constants/theme';
-import { usePopAnimation } from '@/hooks/use-pop-animation';
+import { notifyModalDismissed, usePopAnimation } from '@/hooks/use-pop-animation';
 
 // Animating the panel itself rather than a wrapper View keeps the layout tree
 // identical between the two animations — a wrapper would break the panel's
@@ -63,6 +63,7 @@ export function Sheet({ visible, onClose, title, children, scroll = true, conten
       visible={isModalVisible}
       animationType={isPop ? 'none' : 'slide'}
       onRequestClose={onClose}
+      onDismiss={notifyModalDismissed}
       statusBarTranslucent
     >
       <Animated.View style={[styles.fill, isPop && pop.backdropStyle]}>

@@ -543,6 +543,16 @@ export default function SickScreen() {
   // the person typed is not thrown away unasked.
   const [isSessionExpiredVisible, setIsSessionExpiredVisible] = useState(false);
   const isSigningOutRef = useRef(false);
+  // The picker handlers await the sheet's dismiss, the permission prompt and the
+  // picker itself - any of which can outlive this screen. Nothing may be set or
+  // launched after it is gone.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const [isRemoveConfirmVisible, setIsRemoveConfirmVisible] = useState(false);
   const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
   const [viewerFile, setViewerFile] = useState({ name: "", url: "" });
@@ -732,6 +742,7 @@ export default function SickScreen() {
   const handlePickFile = useCallback(async () => {
     setIsSourceMenuOpen(false);
     await afterSheetClosed();
+    if (!isMountedRef.current) return;
 
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -740,21 +751,24 @@ export default function SickScreen() {
         type: "*/*",
       });
 
+      if (!isMountedRef.current) return;
       if (!result.canceled) {
         setSelectedFile(result.assets[0] ?? null);
       }
     } catch {
-      setToastMessage(TEXT.MEDIA_PICKER_FAILED);
+      if (isMountedRef.current) setToastMessage(TEXT.MEDIA_PICKER_FAILED);
     }
   }, []);
 
   const handlePickFromLibrary = useCallback(async () => {
     setIsSourceMenuOpen(false);
     await afterSheetClosed();
+    if (!isMountedRef.current) return;
 
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       reportPermission('photos', permission);
+      if (!isMountedRef.current) return;
       if (!permission.granted) {
         setToastMessage(TEXT.MEDIA_LIBRARY_PERMISSION);
         return;
@@ -765,23 +779,26 @@ export default function SickScreen() {
         quality: 0.8,
       });
 
+      if (!isMountedRef.current) return;
       // No cropping step here, unlike the profile photo: a certificate must be
       // uploaded whole, and a fixed aspect ratio would cut part of it off.
       if (!result.canceled && result.assets[0]) {
         setSelectedFile(imageAssetToDocumentAsset(result.assets[0]));
       }
     } catch {
-      setToastMessage(TEXT.MEDIA_PICKER_FAILED);
+      if (isMountedRef.current) setToastMessage(TEXT.MEDIA_PICKER_FAILED);
     }
   }, []);
 
   const handleTakePhoto = useCallback(async () => {
     setIsSourceMenuOpen(false);
     await afterSheetClosed();
+    if (!isMountedRef.current) return;
 
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       reportPermission('camera', permission);
+      if (!isMountedRef.current) return;
       if (!permission.granted) {
         setToastMessage(TEXT.MEDIA_CAMERA_PERMISSION);
         return;
@@ -792,11 +809,12 @@ export default function SickScreen() {
         quality: 0.8,
       });
 
+      if (!isMountedRef.current) return;
       if (!result.canceled && result.assets[0]) {
         setSelectedFile(imageAssetToDocumentAsset(result.assets[0]));
       }
     } catch {
-      setToastMessage(TEXT.MEDIA_PICKER_FAILED);
+      if (isMountedRef.current) setToastMessage(TEXT.MEDIA_PICKER_FAILED);
     }
   }, []);
 
