@@ -84,6 +84,27 @@ export type BroadcastPreview = {
   warnings: PreviewWarning[];
 };
 
+/** What `POST /campaigns` answers: the new campaign and, for "send now", the undo window. */
+export type CreatedCampaign = {
+  id: number;
+  status: CampaignStatus;
+  send_mode: 'now' | 'scheduled';
+  scheduled_at: string;
+  undo_seconds: number;
+  undo_until: string | null;
+  rounds: { seq: number; scheduled_at: string; status: string }[];
+  recipients: number;
+};
+
+/** What the sender confirmed on the review screen; sent along with the request. */
+export type CampaignConfirmation = {
+  confirmToken: string;
+  /** The recipient count the sender typed (required by the server when the preview said so). */
+  typedCount?: number;
+  /** The sender acknowledged the "password/OTP" warning. */
+  confirmSensitive?: boolean;
+};
+
 export type CampaignPage = { items: Campaign[]; nextCursor: string | null };
 
 /** Why a broadcast call failed - the screen picks its layout from this. */
@@ -144,13 +165,19 @@ function failure(status: number, body: unknown): BroadcastError {
   return new BroadcastError('server', TEXT.BROADCAST_ERROR_SERVER, status);
 }
 
-async function call<T>(url: string, method: 'GET' | 'POST', payload?: unknown): Promise<T> {
+async function call<T>(
+  url: string,
+  method: 'GET' | 'POST',
+  payload?: unknown,
+  /** A write's key; the caller passes one it keeps when a retry must replay the first attempt. */
+  idempotencyKey?: string,
+): Promise<T> {
   // A session that cannot be renewed rejects here with SessionExpiredError,
   // which the caller already treats as "sign in again".
   const headers: Record<string, string> = { ...(await getUserTokenHeader()) };
   if (method === 'POST') {
     headers['Content-Type'] = 'application/json';
-    headers['Idempotency-Key'] = randomId();
+    headers['Idempotency-Key'] = idempotencyKey ?? randomId();
   }
 
   const response = await fetchWithTimeout(url, {
@@ -209,6 +236,34 @@ export async function previewCampaign(request: CampaignRequest): Promise<Broadca
     confirm_expires_at: preview.confirm_expires_at ?? '',
     warnings: Array.isArray(preview.warnings) ? preview.warnings : [],
   };
+}
+
+/**
+ * Creates the campaign. `idempotencyKey` must be the SAME on every retry of one
+ * confirmation, so a request that got through but whose answer was lost is
+ * replayed by the server instead of sent twice.
+ */
+export async function createCampaign(
+  request: CampaignRequest,
+  confirmation: CampaignConfirmation,
+  idempotencyKey: string,
+): Promise<CreatedCampaign> {
+  const body = {
+    ...request,
+    confirm_token: confirmation.confirmToken,
+    ...(confirmation.typedCount === undefined ? {} : { typed_count: confirmation.typedCount }),
+    ...(confirmation.confirmSensitive ? { confirm_sensitive: true } : {}),
+  };
+  return call<CreatedCampaign>(ENDPOINTS.broadcastCampaigns, 'POST', body, idempotencyKey);
+}
+
+/** Sends the title/body to the caller's own devices only (no quota, no undo). Resolves the device count. */
+export async function sendTestBroadcast(
+  content: { title: string; body: string; link?: string },
+  idempotencyKey?: string,
+): Promise<{ devices: number }> {
+  const answer = await call<{ devices?: unknown }>(ENDPOINTS.broadcastTest, 'POST', content, idempotencyKey);
+  return { devices: typeof answer.devices === 'number' ? answer.devices : 0 };
 }
 
 // ---- /me cache: one answer per signed-in person, refreshed on focus ----

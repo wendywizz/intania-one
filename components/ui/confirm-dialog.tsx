@@ -6,7 +6,7 @@
  * cancel (secondary) + confirm (primary/danger) action pair. Themed via
  * useColors().
  */
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '@/components/app-text';
 
@@ -31,6 +31,10 @@ type ConfirmDialogProps = {
   icon?: IconSymbolName;
   /** One button only — for a notice to acknowledge rather than a choice to make. */
   hideCancel?: boolean;
+  /** Extra content under the message (e.g. a field the sender must fill in). */
+  children?: ReactNode;
+  /** Keeps the confirm button off until the content in `children` is valid. */
+  confirmDisabled?: boolean;
 };
 
 export function ConfirmDialog({
@@ -45,6 +49,8 @@ export function ConfirmDialog({
   loading = false,
   icon,
   hideCancel = false,
+  children,
+  confirmDisabled = false,
 }: ConfirmDialogProps) {
   const c = useColors();
 
@@ -66,6 +72,7 @@ export function ConfirmDialog({
           ) : null}
           <Text style={[styles.title, { color: c.text }]}>{title}</Text>
           {message ? <Text style={[styles.message, { color: c.textMuted }]}>{message}</Text> : null}
+          {children}
 
           <View style={styles.actions}>
             {hideCancel ? null : (
@@ -75,6 +82,7 @@ export function ConfirmDialog({
               title={confirmLabel}
               variant={destructive ? 'danger' : 'primary'}
               onPress={onConfirm}
+              disabled={confirmDisabled}
               loading={loading}
               style={styles.action}
             />

@@ -8,6 +8,7 @@ export default function BroadcastLayout() {
     <Stack screenOptions={STACK_SCREEN_OPTIONS}>
       <Stack.Screen name="index" />
       <Stack.Screen name="compose" />
+      <Stack.Screen name="review" />
     </Stack>
   );
 }

@@ -8,10 +8,12 @@ import {
   broadcastErrorKind,
   cancelCampaign,
   clearBroadcastMe,
+  createCampaign,
   getBroadcastMe,
   listCampaigns,
   peekBroadcastMe,
   refreshBroadcastMe,
+  sendTestBroadcast,
 } from '@/services/broadcastService';
 import { getUserTokenHeader } from '@/services/authService';
 
@@ -195,5 +197,59 @@ describe('/me cache', () => {
   it('no staff id -> no call', async () => {
     await expect(refreshBroadcastMe('')).resolves.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('create and test (ticket 011)', () => {
+  const REQUEST = {
+    title: 'T',
+    body: 'B',
+    audience_type: 'all_devices' as const,
+    audience: {},
+    send_mode: 'now' as const,
+  };
+  const CREATED = { id: 9, status: 'scheduled', send_mode: 'now', scheduled_at: 'x', undo_seconds: 60, undo_until: 'y', rounds: [], recipients: 5 };
+
+  it('createCampaign posts the request with the token and typed count under the key it was given', async () => {
+    answer(201, CREATED);
+
+    await expect(createCampaign(REQUEST, { confirmToken: 'tok', typedCount: 5 }, 'key-1')).resolves.toMatchObject({ id: 9 });
+
+    const sent = sentAt();
+    expect(sent).toMatchObject({ path: '/api/broadcast/campaigns', method: 'POST' });
+    expect(sent.headers['Idempotency-Key']).toBe('key-1');
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(body).toMatchObject({ ...REQUEST, confirm_token: 'tok', typed_count: 5 });
+    expect(body.confirm_sensitive).toBeUndefined();
+  });
+
+  it('a retry after a failed attempt carries the same Idempotency-Key', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('Network request failed'));
+    answer(201, CREATED);
+
+    await expect(createCampaign(REQUEST, { confirmToken: 'tok' }, 'key-1')).rejects.toThrow();
+    await createCampaign(REQUEST, { confirmToken: 'tok' }, 'key-1');
+
+    expect(sentAt(0).headers['Idempotency-Key']).toBe('key-1');
+    expect(sentAt(1).headers['Idempotency-Key']).toBe('key-1');
+  });
+
+  it('a 400 keeps the server sentence so the screen can show it', async () => {
+    answer(400, { error: 'จำนวนผู้รับที่ยืนยันไม่ตรงกับปัจจุบัน กรุณาตรวจสอบอีกครั้ง' });
+
+    await expect(createCampaign(REQUEST, { confirmToken: 'tok', typedCount: 4 }, 'key-1')).rejects.toMatchObject({
+      status: 400,
+      message: 'จำนวนผู้รับที่ยืนยันไม่ตรงกับปัจจุบัน กรุณาตรวจสอบอีกครั้ง',
+    });
+  });
+
+  it('sendTestBroadcast posts title/body to /test and resolves the device count', async () => {
+    answer(202, { devices: 2 });
+
+    await expect(sendTestBroadcast({ title: 'T', body: 'B' })).resolves.toEqual({ devices: 2 });
+
+    const sent = sentAt();
+    expect(sent).toMatchObject({ path: '/api/broadcast/test', method: 'POST' });
+    expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string)).toEqual({ title: 'T', body: 'B' });
   });
 });

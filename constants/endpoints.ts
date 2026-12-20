@@ -130,6 +130,7 @@ export const ENDPOINTS = {
   broadcastDepartments: `${API_BASE_URL}/api/broadcast/departments`,
   broadcastPeople: `${API_BASE_URL}/api/broadcast/people`,
   broadcastPreview: `${API_BASE_URL}/api/broadcast/preview`,
+  broadcastTest: `${API_BASE_URL}/api/broadcast/test`,
 
   // --- executive-calendar --------------------------------------------------
   // A Strapi content type, so this one is a base plus a path joined at call

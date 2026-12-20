@@ -21,9 +21,12 @@ import {
   type BroadcastErrorKind,
   type Campaign,
   type CampaignTab,
+  BroadcastError,
   broadcastErrorKind,
+  cancelCampaign,
   listCampaigns,
 } from '@/services/broadcastService';
+import { clearPendingUndo, getPendingUndo, undoSecondsLeft } from '@/utils/broadcast-undo';
 import {
   type ChipTone,
   audienceLabel,
@@ -136,6 +139,42 @@ export default function BroadcastScreen() {
     await fetchMore();
   }, [fetchMore, pagingFailed]);
 
+  // ---- "ส่งแล้ว · เลิกทำ": the 60 s after a send-now (ticket 011) ----
+  const [undoLeft, setUndoLeft] = useState(0);
+  const [undoing, setUndoing] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      const tick = () => setUndoLeft(undoSecondsLeft());
+      tick();
+      const timer = setInterval(tick, 1000);
+      return () => clearInterval(timer);
+    }, []),
+  );
+
+  const onUndo = useCallback(async () => {
+    const pending = getPendingUndo();
+    if (!pending || undoing) return;
+    setUndoing(true);
+    try {
+      await cancelCampaign(pending.campaignId);
+      clearPendingUndo();
+      setUndoLeft(0);
+      showToast(TEXT.BROADCAST_UNDO_DONE, 'success');
+      void loadFirst(tab);
+    } catch (e) {
+      if (e instanceof BroadcastError && e.status === 409) {
+        // Too late: the cron already took it. Nothing left to undo.
+        clearPendingUndo();
+        setUndoLeft(0);
+        showToast(TEXT.BROADCAST_UNDO_UNAVAILABLE, 'error');
+      } else {
+        showToast(errorOf(e).message, 'error');
+      }
+    } finally {
+      setUndoing(false);
+    }
+  }, [undoing, showToast, loadFirst, tab]);
+
   const current = state[tab];
   // Switching off or no permission makes the whole screen pointless, whichever tab hit it.
   const blocking = state.scheduled.error ?? state.sent.error;
@@ -209,6 +248,20 @@ export default function BroadcastScreen() {
               }
             />
           )}
+          {undoLeft > 0 ? (
+            <View style={styles.undoBar} accessibilityLiveRegion="polite">
+              <ThemedText style={styles.undoText}>{TEXT.BROADCAST_STATUS_SENT}</ThemedText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={TEXT.BROADCAST_UNDO_SENT}
+                disabled={undoing}
+                onPress={() => void onUndo()}
+                style={({ pressed }) => [styles.undoButton, (pressed || undoing) && styles.fabPressed]}
+              >
+                <ThemedText style={styles.undoButtonText}>{fill(TEXT.BROADCAST_UNDO_ACTION, { s: undoLeft })}</ThemedText>
+              </Pressable>
+            </View>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={TEXT.BROADCAST_NEW_A11Y}
@@ -292,6 +345,25 @@ const makeStyles = (c: AppColors) =>
       boxShadow: boxShadow(c.shadow, { y: 4, blur: 12, opacity: 0.25 }),
     },
     fabPressed: { opacity: 0.85 },
+    undoBar: {
+      position: 'absolute',
+      left: 16,
+      right: 92,
+      bottom: 28,
+      minHeight: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      paddingLeft: 16,
+      paddingRight: 8,
+      borderRadius: 14,
+      backgroundColor: c.text,
+      boxShadow: boxShadow(c.shadow, { y: 4, blur: 12, opacity: 0.25 }),
+    },
+    undoText: { color: c.background, fontSize: 15, lineHeight: 22, fontFamily: AppFonts.psuBold },
+    undoButton: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+    undoButtonText: { color: c.background, fontSize: 15, lineHeight: 22, fontFamily: AppFonts.psuBold, textDecorationLine: 'underline' },
   });
 
 export type { ChipTone };
