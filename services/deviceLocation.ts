@@ -243,8 +243,9 @@ export type PositionWatch = {
    */
   read(): Promise<LocationReading>;
   /**
-   * The best fix that is fresh right now, or null when there is none (or the
-   * watch is not in a state to give one). Never waits — this is what lets a
+   * A fresh fix that already meets the accuracy target, or null when there is
+   * none (a coarser fix is left to read(), which may wait for a better one) or
+   * the watch is not in a state to give one. Never waits — this is what lets a
    * screen skip a pause when it already knows where the phone is.
    */
   latest(): LocationReading | null;
@@ -393,9 +394,10 @@ export function startPositionWatch(): PositionWatch {
   const latest = (): LocationReading | null => {
     if (terminal) return terminal.outcome === 'ok' ? terminal : null;
 
-    const selection = selectFix(fixes, Date.now(), 0);
-    // elapsed 0 only passes a good fix; ask again as a timeout for the best fresh one.
-    const best = selection?.fix ?? selectFix(fixes, Date.now(), FIX_TIMEOUT_MS)?.fix ?? null;
+    // elapsed 0 only passes a good fix (meets the accuracy target). A coarser
+    // fix is not handed out instantly: the caller falls through to read(),
+    // which applies the 4.5 s / 15 s fallbacks.
+    const best = selectFix(fixes, Date.now(), 0)?.fix ?? null;
 
     return best ? toReading(best) : null;
   };

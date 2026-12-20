@@ -205,6 +205,28 @@ describe('startPositionWatch', () => {
     watch.stop();
   });
 
+  it('latest() is null for a fresh fix coarser than the target, and read() still waits', async () => {
+    const watch = startPositionWatch();
+    await flush();
+    emit(raw(120));
+    expect(watch.latest()).toBeNull();
+
+    const read = watch.read();
+    let done = false;
+    void read.then(() => (done = true));
+    await flush();
+    expect(done).toBe(false);
+    watch.stop();
+  });
+
+  it('latest() returns a fresh 30 m fix', async () => {
+    const watch = startPositionWatch();
+    await flush();
+    emit(raw(30));
+    expect(watch.latest()).toMatchObject({ outcome: 'ok', position: { accuracyM: 30 } });
+    watch.stop();
+  });
+
   it('falls back to a 100 m fix at 4.5 s', async () => {
     const watch = startPositionWatch();
     await flush();
