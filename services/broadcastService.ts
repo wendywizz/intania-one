@@ -31,6 +31,10 @@ export type CampaignOccurrence = {
   scheduled_at: string;
   status: string;
   sent_count: number;
+  /** Detail only. */
+  total_devices?: number;
+  failed_count?: number;
+  status_reason?: string | null;
 };
 
 export type Campaign = {
@@ -48,6 +52,14 @@ export type Campaign = {
   sent_count: number;
   can_cancel: boolean;
   occurrences: CampaignOccurrence[];
+  /** Detail only: who it went to (ids), the devices reached and the repeat setting. */
+  audience?: { dept_ids?: string[]; owners?: string[] } | null;
+  total_devices?: number;
+  failed_count?: number;
+  repeat_mode?: 'none' | 'interval' | 'times';
+  /** Set by the cancel answer. */
+  cancelled_rounds?: number;
+  already?: boolean;
 };
 
 /** A work group the sender may address (`GET /departments`). */

@@ -181,7 +181,7 @@ export default function BroadcastScreen() {
   const fatal = blocking && ['forbidden', 'disabled', 'session'].includes(blocking.kind) ? blocking : null;
 
   const renderItem = useCallback(
-    ({ item }: { item: Campaign }) => <CampaignCard campaign={item} tab={tab} />,
+    ({ item }: { item: Campaign }) => <CampaignCard campaign={item} tab={tab} onOpen={() => router.push(`/broadcast/${item.id}` as Href)} />,
     [tab],
   );
 
@@ -276,7 +276,7 @@ export default function BroadcastScreen() {
   );
 }
 
-function CampaignCard({ campaign, tab }: { campaign: Campaign; tab: CampaignTab }) {
+function CampaignCard({ campaign, tab, onOpen }: { campaign: Campaign; tab: CampaignTab; onOpen: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const chip = statusChip(campaign.status);
   const result = resultLine(campaign);
@@ -286,7 +286,7 @@ function CampaignCard({ campaign, tab }: { campaign: Campaign; tab: CampaignTab 
   const toneText = styles[`chipText_${chip.tone}` as const];
 
   return (
-    <Card style={styles.card} accessibilityLabel={campaign.title}>
+    <Card style={styles.card} accessibilityLabel={`${TEXT.BROADCAST_DETAIL_OPEN_A11Y}: ${campaign.title}`} onPress={onOpen}>
       <View style={styles.row}>
         <ThemedText type="defaultSemiBold" style={styles.title} numberOfLines={2}>
           {campaign.title}

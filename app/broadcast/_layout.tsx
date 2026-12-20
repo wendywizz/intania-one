@@ -9,6 +9,7 @@ export default function BroadcastLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="compose" />
       <Stack.Screen name="review" />
+      <Stack.Screen name="[id]" />
     </Stack>
   );
 }

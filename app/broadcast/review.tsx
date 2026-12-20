@@ -191,7 +191,7 @@ export default function BroadcastReviewScreen() {
   return (
     <ThemedView style={styles.container}>
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
-      <NavTopBar title={TEXT.BROADCAST_REVIEW_TITLE} backHref={'/broadcast/compose' as Href} />
+      <NavTopBar title={TEXT.BROADCAST_REVIEW_TITLE} onBackPress={goBackToEdit} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.section}>
           <ThemedText style={styles.heading}>{TEXT.BROADCAST_PUSH_PREVIEW_LABEL}</ThemedText>
