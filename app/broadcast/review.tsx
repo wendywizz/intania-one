@@ -128,6 +128,12 @@ export default function BroadcastReviewScreen() {
 
   const send = useCallback(async () => {
     if (!draft || !preview || session.busy) return;
+    // The token may have lapsed while this screen sat open: count again rather than send a token the server refuses.
+    if (!previewUsable(preview, new Date())) {
+      setDialogOpen(false);
+      setPreview(null);
+      return;
+    }
     const request = buildCampaignRequest(draft);
     const confirmation = buildConfirmation(preview, typed);
     setSending(true);

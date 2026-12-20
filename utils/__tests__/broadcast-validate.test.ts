@@ -15,7 +15,16 @@ import {
   scheduleIssue,
   textLength,
 } from '../broadcast-validate';
-import { blankDraft, draftFromPrefill, type BroadcastDraft } from '../broadcast-draft';
+import {
+  blankDraft,
+  clearHeldDraft,
+  draftFromPrefill,
+  getHeldDraft,
+  hasPrefill,
+  restoreHeldDraft,
+  setHeldDraft,
+  type BroadcastDraft,
+} from '../broadcast-draft';
 
 // 2026-12-21 10:00 Bangkok = 03:00 UTC.
 const NOW = new Date('2026-12-21T03:00:00Z');
@@ -226,5 +235,31 @@ describe('draftFromPrefill (ticket 012)', () => {
     expect(d.link).toBeNull();
     expect(d.audienceType).toBe('department');
     expect(d.people.map((p) => p.owner)).toEqual(['ok1']);
+  });
+});
+
+describe('prefill ids and held draft (ticket 010 review)', () => {
+  it('department ids are held to 20 characters, owners to 50', () => {
+    const long20 = 'D'.repeat(20);
+    const long21 = 'D'.repeat(21);
+    const d = draftFromPrefill({ dept_ids: `${long20},${long21},ok`, owners: `${long21},${'o'.repeat(51)}` });
+    expect(d.departments.map((x) => x.dept_id)).toEqual([long20, 'ok']);
+    expect(d.people.map((p) => p.owner)).toEqual([long21]);
+  });
+  it('hasPrefill also sees dept_ids and owners', () => {
+    expect(hasPrefill({})).toBe(false);
+    expect(hasPrefill({ dept_ids: 'D1' })).toBe(true);
+    expect(hasPrefill({ owners: 'u1' })).toBe(true);
+  });
+  it('a sent draft is cleared, and a past scheduled time is not restored', () => {
+    const now = new Date('2026-12-21T10:00:00Z');
+    setHeldDraft({ ...blankDraft(), sendMode: 'scheduled', scheduledAt: new Date('2026-12-21T09:00:00Z') });
+    expect(restoreHeldDraft(now)?.scheduledAt).toBeNull();
+    const future = new Date('2026-12-21T12:00:00Z');
+    setHeldDraft({ ...blankDraft(), sendMode: 'scheduled', scheduledAt: future });
+    expect(restoreHeldDraft(now)?.scheduledAt).toEqual(future);
+    clearHeldDraft();
+    expect(getHeldDraft()).toBeNull();
+    expect(restoreHeldDraft(now)).toBeNull();
   });
 });

@@ -34,7 +34,7 @@ describe('broadcast-format', () => {
     expect(statusChip('scheduled')).toEqual({ label: TEXT.BROADCAST_STATUS_SCHEDULED, tone: 'warning' });
     expect(statusChip('sent').tone).toBe('success');
     expect(statusChip('failed').tone).toBe('danger');
-    expect(statusChip('cancelled').tone).toBe('neutral');
+    expect(statusChip('cancelled')).toEqual({ label: 'ยกเลิกแล้ว', tone: 'neutral' });
     expect(statusChip('weird')).toEqual({ label: 'weird', tone: 'neutral' });
   });
 

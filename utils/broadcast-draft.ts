@@ -59,6 +59,16 @@ export function clearHeldDraft() {
   held = null;
 }
 
+/**
+ * The held draft for coming back to compose. A scheduled time that has already
+ * passed (Next, wait, back) is dropped so a stale time is never silently reused.
+ */
+export function restoreHeldDraft(now: Date): BroadcastDraft | null {
+  if (!held) return null;
+  if (held.scheduledAt && held.scheduledAt.getTime() <= now.getTime()) return { ...held, scheduledAt: null };
+  return held;
+}
+
 /** The query parameters compose accepts (ticket 012 sets them). All strings; lists are comma separated. */
 export type PrefillParams = Partial<
   Record<'title' | 'body' | 'link' | 'audience_type' | 'dept_ids' | 'owners', string | string[] | undefined>
@@ -68,18 +78,29 @@ function one(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? '';
 }
 
-function list(value: string | string[] | undefined, max: number): string[] {
+/** Department ids are at most 20 characters on the server (DEPT_RE); staff ids (owners) up to 50. */
+const DEPT_ID_PATTERN = /^[A-Za-z0-9_-]{1,20}$/;
+const OWNER_ID_PATTERN = /^[A-Za-z0-9_-]{1,50}$/;
+
+function list(value: string | string[] | undefined, max: number, pattern: RegExp): string[] {
   const seen = new Set<string>();
   for (const part of one(value).split(',')) {
     const id = part.trim();
-    if (/^[A-Za-z0-9_-]{1,50}$/.test(id)) seen.add(id);
+    if (pattern.test(id)) seen.add(id);
   }
   return Array.from(seen).slice(0, max);
 }
 
 /** True when the route was opened with something to prefill. */
 export function hasPrefill(params: PrefillParams): boolean {
-  return Boolean(one(params.title) || one(params.body) || one(params.link) || one(params.audience_type));
+  return Boolean(
+    one(params.title) ||
+      one(params.body) ||
+      one(params.link) ||
+      one(params.audience_type) ||
+      one(params.dept_ids) ||
+      one(params.owners),
+  );
 }
 
 /**
@@ -97,8 +118,8 @@ export function draftFromPrefill(params: PrefillParams): BroadcastDraft {
   if (type === 'all_devices' || type === 'department' || type === 'individuals') draft.audienceType = type;
 
   // Names are filled in when the pickers load; until then the code stands in.
-  draft.departments = list(params.dept_ids, DEPARTMENTS_MAX).map((id) => ({ dept_id: id, name: id, people: 0 }));
-  draft.people = list(params.owners, INDIVIDUALS_MAX).map((owner) => ({
+  draft.departments = list(params.dept_ids, DEPARTMENTS_MAX, DEPT_ID_PATTERN).map((id) => ({ dept_id: id, name: id, people: 0 }));
+  draft.people = list(params.owners, INDIVIDUALS_MAX, OWNER_ID_PATTERN).map((owner) => ({
     owner,
     name: owner,
     dept_name: '',

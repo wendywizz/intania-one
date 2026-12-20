@@ -1949,7 +1949,7 @@ export const TH = {
   BROADCAST_STATUS_SCHEDULED: 'รอส่ง',
   BROADCAST_STATUS_SENDING: 'กำลังส่ง',
   BROADCAST_STATUS_SENT: 'ส่งแล้ว',
-  BROADCAST_STATUS_CANCELLED: 'ยกเลิก',
+  BROADCAST_STATUS_CANCELLED: 'ยกเลิกแล้ว',
   BROADCAST_STATUS_FAILED: 'ส่งไม่สำเร็จ',
   BROADCAST_LOAD_MORE_FAILED: 'โหลดรายการเพิ่มไม่สำเร็จ แตะเพื่อลองใหม่',
   BROADCAST_COMPOSE_TITLE: 'เขียนประกาศ',

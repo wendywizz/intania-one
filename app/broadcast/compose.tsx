@@ -34,8 +34,8 @@ import {
   type PrefillParams,
   blankDraft,
   draftFromPrefill,
-  getHeldDraft,
   hasPrefill,
+  restoreHeldDraft,
   setHeldDraft,
 } from '@/utils/broadcast-draft';
 import {
@@ -79,7 +79,7 @@ export default function BroadcastComposeScreen() {
 
   // Prefill (ticket 012) wins; otherwise come back to the draft the review step was holding.
   const [draft, setDraft] = useState<BroadcastDraft>(() =>
-    hasPrefill(params) ? draftFromPrefill(params) : (getHeldDraft() ?? blankDraft()),
+    hasPrefill(params) ? draftFromPrefill(params) : (restoreHeldDraft(new Date()) ?? blankDraft()),
   );
   const [schedDate, setSchedDate] = useState<Date | null>(draft.scheduledAt);
   const [schedTime, setSchedTime] = useState<Date | null>(draft.scheduledAt);
