@@ -24,6 +24,11 @@ import type { PushNotificationHistoryItem } from '@/services/notificationService
  * which side of it this device is on.
  */
 const ROUTE_BY_TYPE: Readonly<Record<string, string>> = {
+  // ── Broadcast (ส่งประกาศ) ──────────────────────────────────────────────────
+  // A user-written announcement with no link of its own opens the in-app
+  // notification list (the server-side inbox is v2).
+  broadcast: '/notification',
+
   // ── Meeting ────────────────────────────────────────────────────────────────
   // The gateway's cron, an hour before it starts, so today's list is the answer.
   meeting_reminder: '/meeting',
@@ -121,6 +126,41 @@ const ROUTE_BY_TYPE: Readonly<Record<string, string>> = {
   comp_ot_swap_answered: '/comp-ot/swaps',
 };
 
+/**
+ * Routes a push `data.url` may name besides the ones the type table already
+ * reaches.
+ */
+const ALLOWED_EXTRA_ROUTES: readonly string[] = ['/notification', '/news'];
+
+/**
+ * The only paths a push `data.url` may open: every route in the type table plus
+ * the extras above.
+ *
+ * Exported so scooba-service can copy it for its own check of a broadcast's
+ * link (scooba-service ticket 008). KEEP THE TWO LISTS IN SYNC: a route added
+ * here must be added there, or a link the server refuses is one the app would
+ * have opened (and the reverse is one the app silently ignores).
+ */
+export const NOTIFICATION_URL_ALLOW_LIST: readonly string[] = Array.from(
+  new Set([...Object.values(ROUTE_BY_TYPE), ...ALLOWED_EXTRA_ROUTES]),
+);
+
+/** Lower-case letters, digits, `-` and `/` only: no scheme, `//`-host, `..`, `?` or `#`. */
+const SAFE_URL_PATTERN = /^\/[a-z0-9\-/]+$/;
+
+/**
+ * Whether a `data.url` may be opened: a safe path whose first segment, or whole
+ * path, is on the allow-list. Anything else (an external link, a scheme, a route
+ * this app does not know) is ignored by the caller.
+ */
+export function isAllowedNotificationUrl(url: string): boolean {
+  if (!SAFE_URL_PATTERN.test(url) || url.includes('//')) return false;
+  // `/a/b/` and `/a/b` are the same route; the trailing slash is not a segment.
+  const path = url.length > 1 ? url.replace(/\/+$/, '') : url;
+  const firstSegment = `/${path.split('/')[1]}`;
+  return NOTIFICATION_URL_ALLOW_LIST.includes(path) || NOTIFICATION_URL_ALLOW_LIST.includes(firstSegment);
+}
+
 function textValue(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -129,12 +169,15 @@ function textValue(value: unknown) {
  * The screen a notification should open, or `null` when it is an announcement
  * with nothing to act on.
  *
- * `data.url` wins over the table: it is how a caller sends the app somewhere
- * this file does not know about, and it is already a route.
+ * `data.url` wins over the table when it is on the allow-list: it is how a
+ * caller sends the app to a specific screen, and it is already a route. A url
+ * that is not allow-listed is ignored, not trusted, and the type table decides.
+ * Push content can be user-written (broadcast), so the app only opens routes it
+ * knows.
  */
 export function getNotificationRoute(item: PushNotificationHistoryItem): Href | null {
   const url = textValue(item.data?.url);
-  if (url) return url as Href;
+  if (url && isAllowedNotificationUrl(url)) return url as Href;
 
   const route = ROUTE_BY_TYPE[textValue(item.data?.type)];
   return route ? (route as Href) : null;
