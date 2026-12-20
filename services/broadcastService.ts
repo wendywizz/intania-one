@@ -50,6 +50,40 @@ export type Campaign = {
   occurrences: CampaignOccurrence[];
 };
 
+/** A work group the sender may address (`GET /departments`). */
+export type BroadcastDepartment = { dept_id: string; name: string; people: number };
+
+/** A person found by `GET /people?q=`; `hasDevice` false means the push cannot reach them (D8). */
+export type BroadcastPerson = { owner: string; name: string; dept_name: string; hasDevice: boolean };
+
+export type CampaignRepeat = { mode: 'interval'; every_hours: number; count: number };
+
+/** The body of /preview and /campaigns (create adds confirm_token, typed_count, confirm_sensitive). */
+export type CampaignRequest = {
+  title: string;
+  body: string;
+  link?: string;
+  audience_type: AudienceType;
+  audience: { dept_ids?: string[]; owners?: string[] };
+  send_mode: 'now' | 'scheduled';
+  scheduled_at?: string;
+  repeat?: CampaignRepeat;
+};
+
+export type PreviewWarning = { code: string; n?: number; confirm?: boolean; message?: string };
+
+/** `POST /preview`: counted recipients plus the token create must carry back. */
+export type BroadcastPreview = {
+  recipients: number;
+  devices: number;
+  noDevice: number;
+  requiresTypedCount: boolean;
+  rounds: { seq: number; scheduled_at: string }[];
+  confirm_token: string;
+  confirm_expires_at: string;
+  warnings: PreviewWarning[];
+};
+
 export type CampaignPage = { items: Campaign[]; nextCursor: string | null };
 
 /** Why a broadcast call failed - the screen picks its layout from this. */
@@ -148,6 +182,33 @@ export async function getCampaign(id: number): Promise<Campaign> {
 
 export async function cancelCampaign(id: number): Promise<Campaign> {
   return call<Campaign>(`${ENDPOINTS.broadcastCampaigns}/${id}/cancel`, 'POST', {});
+}
+
+/** Work groups with their head counts, for the department picker. */
+export async function getDepartments(): Promise<BroadcastDepartment[]> {
+  const list = await call<unknown>(ENDPOINTS.broadcastDepartments, 'GET');
+  return Array.isArray(list) ? (list as BroadcastDepartment[]) : [];
+}
+
+/** People matching `q` (the server wants at least 2 characters and returns at most 20). */
+export async function searchPeople(q: string): Promise<BroadcastPerson[]> {
+  const list = await call<unknown>(`${ENDPOINTS.broadcastPeople}?q=${encodeURIComponent(q)}`, 'GET');
+  return Array.isArray(list) ? (list as BroadcastPerson[]) : [];
+}
+
+/** Counts the recipients and checks every rule; saves nothing (SPEC 5.1). */
+export async function previewCampaign(request: CampaignRequest): Promise<BroadcastPreview> {
+  const preview = await call<Partial<BroadcastPreview>>(ENDPOINTS.broadcastPreview, 'POST', request);
+  return {
+    recipients: preview.recipients ?? 0,
+    devices: preview.devices ?? 0,
+    noDevice: preview.noDevice ?? 0,
+    requiresTypedCount: !!preview.requiresTypedCount,
+    rounds: Array.isArray(preview.rounds) ? preview.rounds : [],
+    confirm_token: preview.confirm_token ?? '',
+    confirm_expires_at: preview.confirm_expires_at ?? '',
+    warnings: Array.isArray(preview.warnings) ? preview.warnings : [],
+  };
 }
 
 // ---- /me cache: one answer per signed-in person, refreshed on focus ----

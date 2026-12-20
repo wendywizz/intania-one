@@ -127,6 +127,9 @@ export const ENDPOINTS = {
   // ส่งประกาศ (broadcast) - scooba-service /api/broadcast/*
   broadcastMe: `${API_BASE_URL}/api/broadcast/me`,
   broadcastCampaigns: `${API_BASE_URL}/api/broadcast/campaigns`,
+  broadcastDepartments: `${API_BASE_URL}/api/broadcast/departments`,
+  broadcastPeople: `${API_BASE_URL}/api/broadcast/people`,
+  broadcastPreview: `${API_BASE_URL}/api/broadcast/preview`,
 
   // --- executive-calendar --------------------------------------------------
   // A Strapi content type, so this one is a base plus a path joined at call

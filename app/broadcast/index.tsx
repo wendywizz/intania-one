@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
@@ -198,8 +198,7 @@ export default function BroadcastScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={TEXT.BROADCAST_NEW_A11Y}
-            // Compose is ticket 012; until then the + says so instead of doing nothing.
-            onPress={() => showToast(TEXT.BROADCAST_COMPOSE_SOON, 'error')}
+            onPress={() => router.push('/broadcast/compose' as Href)}
             style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
           >
             <IconSymbol name="plus" size={26} color={c.textOnPrimary} />
