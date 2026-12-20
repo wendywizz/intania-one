@@ -28,6 +28,8 @@ const ROUTE_BY_TYPE: Readonly<Record<string, string>> = {
   // A user-written announcement with no link of its own opens the in-app
   // notification list (the server-side inbox is v2).
   broadcast: '/notification',
+  // Told to the sender when a scheduled broadcast was cancelled for going out too late.
+  broadcast_cancelled_late: '/notification',
 
   // ── Meeting ────────────────────────────────────────────────────────────────
   // The gateway's cron, an hour before it starts, so today's list is the answer.
