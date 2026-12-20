@@ -2,6 +2,7 @@
 // Metro to queue 1000+ .mjs files and stall the web bundler.
 import ArrowLeft from 'lucide-react-native/dist/cjs/icons/arrow-left';
 import Armchair from 'lucide-react-native/dist/cjs/icons/armchair';
+import Megaphone from 'lucide-react-native/dist/cjs/icons/megaphone';
 import Baby from 'lucide-react-native/dist/cjs/icons/baby';
 import Bell from 'lucide-react-native/dist/cjs/icons/bell';
 import BellOff from 'lucide-react-native/dist/cjs/icons/bell-off';
@@ -104,6 +105,7 @@ const MAPPING = {
   'history': History,
   'house.fill': House,
   'plus': Plus,
+  'megaphone': Megaphone,
   'logout': LogOut,
   'lock.open': LockOpen,
   // Restricted access — the "staff only" note under the login button.

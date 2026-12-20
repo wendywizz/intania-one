@@ -51,7 +51,8 @@ function headerValue(value: unknown): string {
     .slice(0, MAX_HEADER_LENGTH);
 }
 
-function randomId(): string {
+/** A random UUID (expo-crypto, with a Math.random fallback) - also used for write Idempotency-Keys. */
+export function randomId(): string {
   try {
     const id = crypto()?.randomUUID();
     if (id) return id;

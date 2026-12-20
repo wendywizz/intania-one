@@ -26,6 +26,7 @@ import { LoadingAnimate } from '@/components/loading-animate';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { PillButton } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useBroadcastAccess } from '@/hooks/use-broadcast-access';
 import { useTheme } from '@/context/ThemeContext';
 import type { AuthUser, ExamTask, News } from '@/models/types';
 import { getUnreadNotificationCount } from '@/services/notificationService';
@@ -190,6 +191,7 @@ const MODULE_HREF = {
   person: '/person-search',
   // Only ever added to the grid for dept-209 staff — see isCompOtEligible below.
   compOt: '/comp-ot',
+  broadcast: '/broadcast',
 } as const;
 
 // The order the grid draws them in, and the only thing that decides it. Daily
@@ -799,6 +801,7 @@ export default function HomeScreen() {
   const newsLoadedAtRef = useRef(0);
   const summaryLoadedRef = useRef<{ key: string; at: number; epoch: number } | null>(null);
   const { completeWebSignIn, eligibility, isCompOtEligible, loading: isAuthLoading, signIn, signInDemo, signOut, user: authUser } = useAuth();
+  const canBroadcast = useBroadcastAccess();
   const completeWebSignInRef = useRef(completeWebSignIn);
 
   useEffect(() => {
@@ -981,14 +984,25 @@ export default function HomeScreen() {
   // right after ตารางคุมสอบ rather than appended, so its position stays fixed
   // even if MENU_ITEMS itself is reordered later.
   const visibleMenuItems = useMemo(() => {
-    if (!isCompOtEligible) return MENU_ITEMS;
-    const compOtItem = { title: TEXT.COMP_OT_MENU_TITLE, href: MODULE_HREF.compOt, icon: 'display' as IconName };
-    const examinerIndex = MENU_ITEMS.findIndex((item) => item.title === TEXT.EXAMINER_MENU_TITLE);
-    if (examinerIndex === -1) return [...MENU_ITEMS, compOtItem];
-    const items = [...MENU_ITEMS];
-    items.splice(examinerIndex + 1, 0, compOtItem);
+    let items: readonly (typeof MENU_ITEMS)[number][] = MENU_ITEMS;
+    if (isCompOtEligible) {
+      const compOtItem = { title: TEXT.COMP_OT_MENU_TITLE, href: MODULE_HREF.compOt, icon: 'display' as IconName };
+      const examinerIndex = MENU_ITEMS.findIndex((item) => item.title === TEXT.EXAMINER_MENU_TITLE);
+      if (examinerIndex === -1) {
+        items = [...MENU_ITEMS, compOtItem];
+      } else {
+        const next = [...MENU_ITEMS];
+        next.splice(examinerIndex + 1, 0, compOtItem);
+        items = next;
+      }
+    }
+    // ส่งประกาศ: only for people /api/broadcast/me says may send (and only while
+    // the module is on), so nobody else ever sees the card. Last in the grid.
+    if (canBroadcast) {
+      items = [...items, { title: TEXT.BROADCAST_MENU_TITLE, href: MODULE_HREF.broadcast, icon: 'megaphone' as IconName }];
+    }
     return items;
-  }, [isCompOtEligible]);
+  }, [isCompOtEligible, canBroadcast]);
 
   // Which module hrefs carry a dot. A set, not a count: the dot says only that
   // there is something waiting, and the number is on the tile in the band.
