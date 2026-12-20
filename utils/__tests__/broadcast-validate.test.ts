@@ -18,6 +18,7 @@ import {
 import {
   blankDraft,
   clearHeldDraft,
+  createDraftLeaveGuard,
   draftFromPrefill,
   getHeldDraft,
   hasPrefill,
@@ -261,5 +262,33 @@ describe('prefill ids and held draft (ticket 010 review)', () => {
     clearHeldDraft();
     expect(getHeldDraft()).toBeNull();
     expect(restoreHeldDraft(now)).toBeNull();
+  });
+});
+
+describe('compose draft leave guard', () => {
+  afterEach(() => clearHeldDraft());
+
+  it('drops the held draft when compose is left without going to review', () => {
+    setHeldDraft(blankDraft());
+    const guard = createDraftLeaveGuard();
+    expect(guard.leave()).toBe(true);
+    expect(getHeldDraft()).toBeNull();
+  });
+
+  it('keeps the held draft while review is on top of compose', () => {
+    setHeldDraft(blankDraft());
+    const guard = createDraftLeaveGuard();
+    guard.forward();
+    expect(guard.leave()).toBe(false);
+    expect(getHeldDraft()).not.toBeNull();
+  });
+
+  it('review -> back to compose cancels the hand-off, so a later back clears it', () => {
+    setHeldDraft(blankDraft());
+    const guard = createDraftLeaveGuard();
+    guard.forward();
+    guard.returned();
+    expect(guard.leave()).toBe(true);
+    expect(getHeldDraft()).toBeNull();
   });
 });

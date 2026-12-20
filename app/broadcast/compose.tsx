@@ -1,4 +1,4 @@
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -33,6 +33,7 @@ import {
   type BroadcastDraft,
   type PrefillParams,
   blankDraft,
+  createDraftLeaveGuard,
   draftFromPrefill,
   hasPrefill,
   restoreHeldDraft,
@@ -90,6 +91,11 @@ export default function BroadcastComposeScreen() {
   const [preview, setPreview] = useState<PreviewState>({ state: 'idle' });
   const [retryTick, setRetryTick] = useState(0);
   const [now, setNow] = useState(() => new Date());
+
+  // Backing out of compose drops the held draft; going on to review keeps it (review -> back must still edit it).
+  const leaveGuard = useRef(createDraftLeaveGuard()).current;
+  useFocusEffect(useCallback(() => leaveGuard.returned(), [leaveGuard]));
+  useEffect(() => () => void leaveGuard.leave(), [leaveGuard]);
 
   const patch = useCallback((change: Partial<BroadcastDraft>) => setDraft((d) => ({ ...d, ...change })), []);
 
@@ -156,6 +162,7 @@ export default function BroadcastComposeScreen() {
     setNow(at);
     if (formIssue(current, at, canSendAll)) return;
     setHeldDraft({ ...current, preview: preview.state === 'ready' ? preview.preview : null });
+    leaveGuard.forward();
     router.push('/broadcast/review' as Href);
   };
 

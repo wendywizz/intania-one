@@ -27,6 +27,7 @@ import type {StaffStampRole} from '../services/timestampService';
 import {DEV_STAFF_ID} from '../constants/devConfig';
 import {loadInstallId, setHeaderStaffId} from '../services/appHeaders';
 import {clearBroadcastMe} from '../services/broadcastService';
+import {clearHeldDraft} from '../utils/broadcast-draft';
 import {isDemoUser} from '../services/demo/demoMode';
 
 /**
@@ -354,6 +355,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         resetSessionPrompt();
         // The next person must not inherit this one's ส่งประกาศ permission.
         clearBroadcastMe();
+        clearHeldDraft();
         setUser(null);
         // Abandon any check still in flight, so its late reply cannot stamp a
         // verdict onto the signed-out state.

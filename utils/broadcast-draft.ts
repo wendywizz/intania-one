@@ -60,6 +60,30 @@ export function clearHeldDraft() {
 }
 
 /**
+ * Compose keeps the held draft only while the user is heading to review. Backing out
+ * (or any unmount that is not a hand-off to review) must drop it, or the next
+ * open of compose shows a stale draft. `forward()` marks the hand-off; `returned()`
+ * (compose focused again, e.g. review -> back) cancels it; `leave()` is the unmount.
+ */
+export function createDraftLeaveGuard() {
+  let forwarded = false;
+  return {
+    forward() {
+      forwarded = true;
+    },
+    returned() {
+      forwarded = false;
+    },
+    /** Clears the held draft unless the user went on to review. Returns whether it cleared. */
+    leave(): boolean {
+      if (forwarded) return false;
+      clearHeldDraft();
+      return true;
+    },
+  };
+}
+
+/**
  * The held draft for coming back to compose. A scheduled time that has already
  * passed (Next, wait, back) is dropped so a stale time is never silently reused.
  */
