@@ -15,6 +15,11 @@ import {
 } from '@/services/broadcastService';
 import { getUserTokenHeader } from '@/services/authService';
 
+jest.mock('@/constants/config', () => ({
+  ...jest.requireActual('@/constants/config'),
+  ENV: { ...jest.requireActual('@/constants/config').ENV, scoobaApiKey: 'test-key' },
+}));
+
 jest.mock('@/services/authService', () => ({
   getUserTokenHeader: jest.fn(async () => ({ 'X-User-Token': 'tok-SECRET' })),
 }));
@@ -64,6 +69,7 @@ describe('requests', () => {
     const sent = sentAt();
     expect(sent).toMatchObject({ path: '/api/broadcast/me', method: 'GET' });
     expect(sent.headers['X-User-Token']).toBe('tok-SECRET');
+    expect(sent.headers.Authorization).toBe('Bearer test-key');
     expect(sent.headers['Idempotency-Key']).toBeUndefined();
   });
 
@@ -137,6 +143,13 @@ describe('failures map by status to the SPEC wording', () => {
   it('other 5xx (and a bare 503) -> generic server error', async () => {
     expect((await failWith(500, { error: { message: 'ไม่ควรโชว์' } })).message).toBe(TEXT.BROADCAST_ERROR_SERVER);
     expect((await failWith(503)).kind).toBe('server');
+  });
+
+  it('503 without error.name (e.g. a gateway page) is not "module off", on the list path too', async () => {
+    const e = await failWith(503, { error: { message: 'Service Unavailable' } });
+    expect(e.kind).toBe('server');
+    expect(e.message).toBe(TEXT.BROADCAST_ERROR_SERVER);
+    expect((await failWith(503, { message: 'ปิดปรับปรุง' })).kind).toBe('server');
   });
 
   it('a business 4xx shows its Thai sentence (string, message or error.message)', async () => {

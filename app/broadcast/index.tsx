@@ -65,15 +65,22 @@ export default function BroadcastScreen() {
   const generation = useRef(0);
   const pagingNow = useRef(false);
 
-  const loadFirst = useCallback(async (which: CampaignTab) => {
+  const hasItems = useRef<Record<CampaignTab, boolean>>({ scheduled: false, sent: false });
+
+  /** Resolves the error of a failed first-page load (null on success or when overtaken). */
+  const loadFirst = useCallback(async (which: CampaignTab): Promise<NonNullable<TabState['error']> | null> => {
     const mine = ++generation.current;
     try {
       const page = await listCampaigns(which);
-      if (mine !== generation.current) return;
+      if (mine !== generation.current) return null;
+      hasItems.current[which] = page.items.length > 0;
       setState((s) => ({ ...s, [which]: { items: page.items, nextCursor: page.nextCursor, loaded: true, error: null } }));
+      return null;
     } catch (e) {
-      if (mine !== generation.current) return;
-      setState((s) => ({ ...s, [which]: { ...s[which], loaded: true, error: errorOf(e) } }));
+      if (mine !== generation.current) return null;
+      const error = errorOf(e);
+      setState((s) => ({ ...s, [which]: { ...s[which], loaded: true, error } }));
+      return error;
     }
   }, []);
 
@@ -91,14 +98,19 @@ export default function BroadcastScreen() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     setPagingFailed(false);
-    await loadFirst(tab);
+    const failure = await loadFirst(tab);
     setRefreshing(false);
-  }, [loadFirst, tab]);
+    // With items on screen the error state is not shown, so say it once.
+    if (failure && hasItems.current[tab]) showToast(failure.message, 'error');
+  }, [loadFirst, tab, showToast]);
 
-  const loadMore = useCallback(async () => {
+  // The next page. `force` is the retry button: it skips the "last page failed" guard
+  // (a state update from the same press is not visible yet in this closure).
+  const fetchMore = useCallback(async () => {
     const cur = state[tab];
-    if (!cur.nextCursor || pagingNow.current || pagingFailed || cur.error) return;
+    if (!cur.nextCursor || pagingNow.current || cur.error) return;
     pagingNow.current = true;
+    setPagingFailed(false);
     setPaging(true);
     const mine = generation.current;
     try {
@@ -117,7 +129,12 @@ export default function BroadcastScreen() {
       pagingNow.current = false;
       setPaging(false);
     }
-  }, [state, tab, pagingFailed, showToast]);
+  }, [state, tab, showToast]);
+
+  const loadMore = useCallback(async () => {
+    if (pagingFailed) return;
+    await fetchMore();
+  }, [fetchMore, pagingFailed]);
 
   const current = state[tab];
   // Switching off or no permission makes the whole screen pointless, whichever tab hit it.
@@ -183,10 +200,7 @@ export default function BroadcastScreen() {
                 ) : pagingFailed ? (
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => {
-                      setPagingFailed(false);
-                      void loadMore();
-                    }}
+                    onPress={() => void fetchMore()}
                     style={styles.footer}
                   >
                     <ThemedText style={styles.retryText}>{TEXT.BROADCAST_LOAD_MORE_FAILED}</ThemedText>
