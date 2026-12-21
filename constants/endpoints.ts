@@ -131,6 +131,9 @@ export const ENDPOINTS = {
   broadcastPeople: `${API_BASE_URL}/api/broadcast/people`,
   broadcastPreview: `${API_BASE_URL}/api/broadcast/preview`,
   broadcastTest: `${API_BASE_URL}/api/broadcast/test`,
+  // HMAC option A (013): the per-install signing key and the single-use challenge.
+  broadcastSession: `${API_BASE_URL}/api/broadcast/session`,
+  broadcastChallenge: `${API_BASE_URL}/api/broadcast/challenge`,
 
   // --- executive-calendar --------------------------------------------------
   // A Strapi content type, so this one is a base plus a path joined at call

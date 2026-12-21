@@ -26,6 +26,13 @@ jest.mock('@/services/authService', () => ({
   getUserTokenHeader: jest.fn(async () => ({ 'X-User-Token': 'tok-SECRET' })),
 }));
 
+// Signing has its own tests (broadcastSigning.test.ts); here it is off so the
+// request counts below stay about the broadcast contract.
+jest.mock('@/services/broadcastSigning', () => ({
+  signingHeaders: async () => ({}),
+  clearBroadcastSession: async () => undefined,
+}));
+
 let fetchMock: jest.Mock;
 
 function answer(status: number, body: unknown) {

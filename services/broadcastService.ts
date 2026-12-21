@@ -5,12 +5,17 @@
  * writes also carry an `Idempotency-Key`. Failures are mapped to the SPEC §9
  * wording by status, not by whatever the body says, so a 403 can never show up
  * as "เซิร์ฟเวอร์ขัดข้อง".
+ *
+ * The three writes (create campaign, cancel, test) are also HMAC-signed
+ * (services/broadcastSigning.ts, ticket 013): every ATTEMPT gets its own
+ * single-use challenge and signature, while the Idempotency-Key is fixed per call.
  */
 import { TEXT } from '@/constants/text';
 import { ENDPOINTS } from '@/constants/endpoints';
 import { fetchWithTimeout } from '@/services/api';
 import { randomId } from '@/services/appHeaders';
 import { getUserTokenHeader } from '@/services/authService';
+import { clearBroadcastSession, signingHeaders } from '@/services/broadcastSigning';
 import { thaiOnly } from '@/utils/thai-message';
 
 export type BroadcastMe = {
@@ -183,20 +188,36 @@ async function call<T>(
   payload?: unknown,
   /** A write's key; the caller passes one it keeps when a retry must replay the first attempt. */
   idempotencyKey?: string,
+  /** HMAC-sign this request (create / cancel / test only). */
+  sign = false,
 ): Promise<T> {
-  // A session that cannot be renewed rejects here with SessionExpiredError,
-  // which the caller already treats as "sign in again".
-  const headers: Record<string, string> = { ...(await getUserTokenHeader()) };
-  if (method === 'POST') {
-    headers['Content-Type'] = 'application/json';
-    headers['Idempotency-Key'] = idempotencyKey ?? randomId();
-  }
+  const serialized = payload === undefined ? undefined : JSON.stringify(payload);
+  // One key for the whole call: the signing retry below replays the first attempt.
+  const key = method === 'POST' ? idempotencyKey ?? randomId() : undefined;
 
-  const response = await fetchWithTimeout(url, {
-    method,
-    headers,
-    body: payload === undefined ? undefined : JSON.stringify(payload),
-  });
+  const attempt = async () => {
+    // A session that cannot be renewed rejects here with SessionExpiredError,
+    // which the caller already treats as "sign in again".
+    const headers: Record<string, string> = { ...(await getUserTokenHeader()) };
+    if (key) {
+      headers['Content-Type'] = 'application/json';
+      headers['Idempotency-Key'] = key;
+    }
+    // Fresh challenge + signature per attempt; {} (unsigned) if signing is impossible.
+    const signed = sign ? await signingHeaders(method, url, serialized ?? '') : {};
+    Object.assign(headers, signed);
+    const response = await fetchWithTimeout(url, { method, headers, body: serialized });
+    return { response, wasSigned: 'X-Signature' in signed };
+  };
+
+  let { response, wasSigned } = await attempt();
+  if (response.status === 401 && wasSigned) {
+    // Either the signing key was dropped (expired / revoked) or the login really
+    // ended. Forget the key and try once more: a new key is fetched, and a real
+    // sign-in problem comes straight back as 401 again.
+    await clearBroadcastSession();
+    ({ response } = await attempt());
+  }
   const body = parse(await response.text());
   if (!response.ok) throw failure(response.status, body);
   if (body === undefined) throw new BroadcastError('server', TEXT.BROADCAST_ERROR_SERVER, response.status);
@@ -220,7 +241,7 @@ export async function getCampaign(id: number): Promise<Campaign> {
 }
 
 export async function cancelCampaign(id: number): Promise<Campaign> {
-  return call<Campaign>(`${ENDPOINTS.broadcastCampaigns}/${id}/cancel`, 'POST', {});
+  return call<Campaign>(`${ENDPOINTS.broadcastCampaigns}/${id}/cancel`, 'POST', {}, undefined, true);
 }
 
 /** Work groups with their head counts, for the department picker. */
@@ -266,7 +287,7 @@ export async function createCampaign(
     ...(confirmation.typedCount === undefined ? {} : { typed_count: confirmation.typedCount }),
     ...(confirmation.confirmSensitive ? { confirm_sensitive: true } : {}),
   };
-  return call<CreatedCampaign>(ENDPOINTS.broadcastCampaigns, 'POST', body, idempotencyKey);
+  return call<CreatedCampaign>(ENDPOINTS.broadcastCampaigns, 'POST', body, idempotencyKey, true);
 }
 
 /** Sends the title/body to the caller's own devices only (no quota, no undo). Resolves the device count. */
@@ -274,7 +295,7 @@ export async function sendTestBroadcast(
   content: { title: string; body: string; link?: string },
   idempotencyKey?: string,
 ): Promise<{ devices: number }> {
-  const answer = await call<{ devices?: unknown }>(ENDPOINTS.broadcastTest, 'POST', content, idempotencyKey);
+  const answer = await call<{ devices?: unknown }>(ENDPOINTS.broadcastTest, 'POST', content, idempotencyKey, true);
   return { devices: typeof answer.devices === 'number' ? answer.devices : 0 };
 }
 
@@ -305,4 +326,6 @@ export async function refreshBroadcastMe(staffId: string): Promise<BroadcastMe |
 
 export function clearBroadcastMe() {
   cachedMe = null;
+  // The signing key belongs to the person who signed in (SPEC §6): drop it with them.
+  void clearBroadcastSession();
 }
