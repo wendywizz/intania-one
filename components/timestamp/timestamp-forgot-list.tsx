@@ -156,9 +156,11 @@ function TimestampItem({ item }: { item: Timestamp }) {
   const c = useColors();
   const styles = useThemedStyles(makeStyles);
   const alreadyRequested = hasSubmittedRequest(item);
-  const canOpenDetail = isStatusTrue(item) || alreadyRequested;
   const showAppealNotice = isPastAppealWindow(item) && !alreadyRequested;
-  const isUnavailable = isStatusFalse(item) && !alreadyRequested;
+  // Past the 3-day window the request must go on the paper form, so the card
+  // must not open the in-app form (the notice above says so).
+  const canOpenDetail = alreadyRequested || (isStatusTrue(item) && !showAppealNotice);
+  const isUnavailable = (isStatusFalse(item) || showAppealNotice) && !alreadyRequested;
   const dateValue = getItemDateValue(item);
   const dateLabel = dateValue ? formatFullDate(dateValue) : "";
   const stampType = getStampType(item);
