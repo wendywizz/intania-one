@@ -130,6 +130,41 @@ async function rememberRegisteredDeviceOwner(ownerKey: string) {
   );
 }
 
+const NO_TOKEN_OWNER_SUFFIX = "no-token";
+
+function isNoTokenOwnerKeyOf(ownerKey: string, deviceId: string) {
+  return ownerKey.endsWith(`:${deviceId}:${NO_TOKEN_OWNER_SUFFIX}`);
+}
+
+/**
+ * Remember a token-less registration of this phone, forgetting every other
+ * person's `:no-token` mark for it: the gateway row now belongs to this person,
+ * so when the earlier one signs back in they must register again to claim it.
+ */
+async function rememberNoTokenRegistration(ownerKey: string, deviceId: string) {
+  const owners = (await getRegisteredDeviceOwners()).filter(
+    (owner) => owner === ownerKey || !isNoTokenOwnerKeyOf(owner, deviceId),
+  );
+  if (!owners.includes(ownerKey)) {
+    owners.push(ownerKey);
+  }
+
+  await AsyncStorage.setItem(REGISTERED_DEVICE_OWNERS_STORAGE_KEY, JSON.stringify(owners));
+}
+
+/**
+ * Forget every `:no-token` registration of this phone, whoever made it. Sign-out
+ * deactivates the gateway row, and only a registration re-activates it, so the
+ * next sign-in (same person or not) has to send one again.
+ */
+async function forgetNoTokenRegistrations(deviceId: string) {
+  const owners = await getRegisteredDeviceOwners();
+  const kept = owners.filter((owner) => !isNoTokenOwnerKeyOf(owner, deviceId));
+  if (kept.length !== owners.length) {
+    await AsyncStorage.setItem(REGISTERED_DEVICE_OWNERS_STORAGE_KEY, JSON.stringify(kept));
+  }
+}
+
 async function getErrorMessage(response: Response) {
   try {
     const json = (await response.clone().json()) as { error?: { message?: string }; message?: string };
@@ -352,7 +387,7 @@ function hasPushToken(pushToken: PushRegistrationToken) {
 
 /** Remembered-registration key: `<staff id>:<device id>:<token or "no-token">`. */
 function getRegisteredOwnerKey(staffId: string, deviceId: string, pushToken: PushRegistrationToken) {
-  return `${staffId}:${deviceId}:${pushToken.expoPushToken || pushToken.fcmToken || "no-token"}`;
+  return `${staffId}:${deviceId}:${pushToken.expoPushToken || pushToken.fcmToken || NO_TOKEN_OWNER_SUFFIX}`;
 }
 
 /**
@@ -375,7 +410,7 @@ async function registerWithoutPushTokenOnce(
   }
 
   await registerDevice(user, staffId, deviceId, pushToken);
-  await rememberRegisteredDeviceOwner(ownerKey);
+  await rememberNoTokenRegistration(ownerKey, deviceId);
 }
 
 async function registerLoggedInDeviceWithToken(user: AuthUser, pushToken: PushRegistrationToken) {
@@ -450,6 +485,10 @@ export async function unregisterLoggedInDevice() {
 
   const deviceId = await AsyncStorage.getItem(DEVICE_ID_STORAGE_KEY);
   if (!deviceId) return;
+
+  // The gateway row is about to be deactivated: whatever was remembered about
+  // registering without a token is no longer true, even if the request fails.
+  await forgetNoTokenRegistrations(deviceId).catch(() => {});
 
   if ((await sendUnregister(deviceId)) === "failed") {
     await AsyncStorage.setItem(PENDING_UNREGISTER_STORAGE_KEY, deviceId);
@@ -534,7 +573,11 @@ export async function registerLoggedInDeviceOnce(user: AuthUser) {
   await registerDevice(user, staffId, deviceId, pushToken);
 
   if (staffId) {
-    await rememberRegisteredDeviceOwner(registeredOwnerKey);
+    if (hasPushToken(pushToken)) {
+      await rememberRegisteredDeviceOwner(registeredOwnerKey);
+    } else {
+      await rememberNoTokenRegistration(registeredOwnerKey, deviceId);
+    }
   }
 }
 

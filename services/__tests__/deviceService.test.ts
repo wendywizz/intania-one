@@ -291,6 +291,8 @@ describe('registering a phone without a push token', () => {
 
   beforeEach(async () => {
     await seed({ token: OLD, expiresAt: Date.now() + 3_600_000 });
+    // The real loadInstallId persists the id; the mock does not, and sign-out reads it from storage.
+    await AsyncStorage.setItem('INSTALL_ID', 'install-1');
   });
 
   it.each(['denied', 'error'] as const)('sends one register-device with no token when push is %s', async (mode) => {
@@ -349,7 +351,48 @@ describe('registering a phone without a push token', () => {
     await registerLoggedInDevice(REAL_USER as never);
     await registerLoggedInDevice({ ...REAL_USER, staffId: '5678', email: 'b@psu.ac.th' } as never);
     expect(registerCalls()).toHaveLength(2);
-    expect(await owners()).toEqual(['1234:install-1:no-token', '5678:install-1:no-token']);
+    // The row now belongs to 5678, so 1234's mark is dropped.
+    expect(await owners()).toEqual(['5678:install-1:no-token']);
+  });
+
+  it('registers again after sign-out and sign-in of the same person', async () => {
+    mockPushMode = 'denied';
+    await registerLoggedInDevice(REAL_USER as never);
+    await unregisterLoggedInDevice();
+    expect(await owners()).toEqual([]);
+    await registerLoggedInDevice(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(2);
+    expect(await owners()).toEqual(['1234:install-1:no-token']);
+    await registerLoggedInDevice(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(2);
+  });
+
+  it('forgets the no-token mark on sign-out even when the unregister request fails', async () => {
+    mockPushMode = 'denied';
+    await registerLoggedInDevice(REAL_USER as never);
+    unregisterStatus = 500;
+    await unregisterLoggedInDevice();
+    expect(await owners()).toEqual([]);
+  });
+
+  it('sign-out forgets no-token marks for this device only, and keeps token marks', async () => {
+    await AsyncStorage.setItem(
+      OWNERS,
+      JSON.stringify(['1234:install-1:no-token', '9:other-dev:no-token', '1234:install-1:fcm-abc']),
+    );
+    await unregisterLoggedInDevice();
+    expect(await owners()).toEqual(['9:other-dev:no-token', '1234:install-1:fcm-abc']);
+  });
+
+  it('A -> B -> A on one phone registers A again', async () => {
+    mockPushMode = 'denied';
+    const B = { ...REAL_USER, staffId: '5678', email: 'b@psu.ac.th' };
+    await registerLoggedInDevice(REAL_USER as never);
+    await registerLoggedInDevice(B as never);
+    await registerLoggedInDevice(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(3);
+    expect(bodyOf(registerCalls()[2])).toMatchObject({ staff_id: '1234' });
+    expect(await owners()).toEqual(['1234:install-1:no-token']);
   });
 
   it('registerLoggedInDeviceOnce also sends once without a token and remembers it', async () => {
