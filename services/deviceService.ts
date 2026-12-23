@@ -24,10 +24,6 @@ const LANGUAGE_SYNCED_STORAGE_KEY = "PUSH_LANGUAGE_SYNCED";
 const UNREGISTER_TIMEOUT_MS = 4000;
 const DEVICE_REGISTER_API_KEY = ENV.deviceRegisterApiKey;
 
-function canRegisterDeviceWithoutPushToken() {
-  return Platform.OS === "web";
-}
-
 function isAndroidExpoGo() {
   return Platform.OS === "android" && (Constants.executionEnvironment === "storeClient" || Constants.appOwnership === "expo");
 }
@@ -350,6 +346,38 @@ async function registerDevice(
   await AsyncStorage.setItem(LANGUAGE_SYNCED_STORAGE_KEY, `${staffId}:${deviceId}:${language}`);
 }
 
+function hasPushToken(pushToken: PushRegistrationToken) {
+  return Boolean(pushToken.expoPushToken || pushToken.fcmToken);
+}
+
+/** Remembered-registration key: `<staff id>:<device id>:<token or "no-token">`. */
+function getRegisteredOwnerKey(staffId: string, deviceId: string, pushToken: PushRegistrationToken) {
+  return `${staffId}:${deviceId}:${pushToken.expoPushToken || pushToken.fcmToken || "no-token"}`;
+}
+
+/**
+ * Register a phone that has no push token so it still shows up in the device
+ * list. The payload carries no token (registerDevice only adds one that exists),
+ * so a token already stored on the gateway is never wiped. Success is remembered
+ * under the `:no-token` owner key and never sent again; a failure throws before
+ * anything is remembered, so the next launch tries again. Getting a token later
+ * uses a different key and so registers with that token.
+ */
+async function registerWithoutPushTokenOnce(
+  user: AuthUser,
+  staffId: string,
+  deviceId: string,
+  pushToken: PushRegistrationToken,
+) {
+  const ownerKey = getRegisteredOwnerKey(staffId, deviceId, pushToken);
+  if ((await getRegisteredDeviceOwners()).includes(ownerKey)) {
+    return;
+  }
+
+  await registerDevice(user, staffId, deviceId, pushToken);
+  await rememberRegisteredDeviceOwner(ownerKey);
+}
+
 async function registerLoggedInDeviceWithToken(user: AuthUser, pushToken: PushRegistrationToken) {
   const staffId = getStaffId(user);
   if (!staffId || !DEVICE_REGISTER_API_KEY) {
@@ -363,11 +391,15 @@ async function registerLoggedInDeviceWithToken(user: AuthUser, pushToken: PushRe
     return;
   }
 
-  if (!pushToken.expoPushToken && !pushToken.fcmToken && !canRegisterDeviceWithoutPushToken()) {
+  const deviceId = await getDeviceId();
+  if (!hasPushToken(pushToken)) {
+    // No token (permission denied, no Google Play Services, token request failed):
+    // still let the gateway know this phone exists, but only once - see
+    // registerWithoutPushTokenOnce.
+    await registerWithoutPushTokenOnce(user, staffId, deviceId, pushToken);
     return;
   }
 
-  const deviceId = await getDeviceId();
   await registerDevice(user, staffId, deviceId, pushToken);
 }
 
@@ -488,12 +520,7 @@ export async function registerLoggedInDeviceOnce(user: AuthUser) {
   const staffId = getStaffId(user);
   const deviceId = await getDeviceId();
   const pushToken = await getPushRegistrationToken();
-  if (!pushToken.expoPushToken && !pushToken.fcmToken && !canRegisterDeviceWithoutPushToken()) {
-    return;
-  }
-
-  const ownerKey = `${staffId}:${deviceId}`;
-  const registeredOwnerKey = `${ownerKey}:${pushToken.expoPushToken || pushToken.fcmToken || "no-token"}`;
+  const registeredOwnerKey = getRegisteredOwnerKey(staffId, deviceId, pushToken);
 
   if (staffId && (await getRegisteredDeviceOwners()).includes(registeredOwnerKey)) {
     return;

@@ -9,11 +9,17 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('expo-router', () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
 jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'id', getRandomBytes: () => new Uint8Array(16) }));
+// 'token' = normal phone; 'denied' = notification permission refused; 'error' = the token
+// request fails (e.g. Android without Google Play Services).
+let mockPushMode: 'token' | 'denied' | 'error' = 'token';
 jest.mock('expo-notifications', () => ({
-  getPermissionsAsync: async () => ({ status: 'granted', granted: true }),
-  requestPermissionsAsync: async () => ({ status: 'granted', granted: true }),
+  getPermissionsAsync: async () => ({ status: 'granted', granted: mockPushMode !== 'denied' }),
+  requestPermissionsAsync: async () => ({ status: 'granted', granted: mockPushMode !== 'denied' }),
   getExpoPushTokenAsync: async () => ({ data: 'ExponentPushToken[abc]' }),
-  getDevicePushTokenAsync: async () => ({ data: 'fcm-abc' }),
+  getDevicePushTokenAsync: async () => {
+    if (mockPushMode === 'error') throw new Error('SERVICE_NOT_AVAILABLE');
+    return { data: 'fcm-abc' };
+  },
   setNotificationChannelAsync: async () => {},
   AndroidImportance: { MAX: 5 },
 }));
@@ -35,7 +41,14 @@ import { Platform } from 'react-native';
 import { AUTH } from '@/constants/auth';
 import { TEXT } from '@/constants/text';
 import { getUserTokenHeader, restoreSession } from '@/services/authService';
-import { DeviceOwnerMismatchError, SessionExpiredError, registerLoggedInDevice, retryPendingUnregister, unregisterLoggedInDevice } from '@/services/deviceService';
+import {
+  DeviceOwnerMismatchError,
+  SessionExpiredError,
+  registerLoggedInDevice,
+  registerLoggedInDeviceOnce,
+  retryPendingUnregister,
+  unregisterLoggedInDevice,
+} from '@/services/deviceService';
 
 const REAL_USER = { sub: 's1', staffId: '1234', email: 'a@psu.ac.th', name: 'A' };
 const DEMO = { ...REAL_USER, isDemo: true };
@@ -75,6 +88,7 @@ beforeEach(async () => {
   tokenStatus = 200;
   tokenBody = { access_token: NEW, refresh_token: 'r2', expires_in: 3600 };
   tokenNetworkDown = false;
+  mockPushMode = 'token';
   (Platform as { OS: string }).OS = 'android';
   globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -264,6 +278,103 @@ describe('registerLoggedInDevice', () => {
     expect(err).not.toBeInstanceOf(SessionExpiredError);
     expect(err).not.toBeInstanceOf(DeviceOwnerMismatchError);
     expect(err.message).toContain('owner mismatch');
+  });
+});
+
+// Ticket 028: a phone with no push token is registered once, without a token, so it
+// still appears in the device list.
+describe('registering a phone without a push token', () => {
+  const OWNERS = 'REGISTERED_DEVICE_OWNERS';
+  const registerCalls = () => calls.filter((c) => c.url.includes('register-device') && !c.url.includes('unregister'));
+  const bodyOf = (c: Call | undefined) => JSON.parse(String(c?.init?.body)) as Record<string, unknown>;
+  const owners = async () => JSON.parse((await AsyncStorage.getItem(OWNERS)) ?? '[]') as string[];
+
+  beforeEach(async () => {
+    await seed({ token: OLD, expiresAt: Date.now() + 3_600_000 });
+  });
+
+  it.each(['denied', 'error'] as const)('sends one register-device with no token when push is %s', async (mode) => {
+    mockPushMode = mode;
+    await registerLoggedInDevice(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(1);
+    const body = bodyOf(registerCalls()[0]);
+    expect(body).not.toHaveProperty('expo_push_token');
+    expect(body).not.toHaveProperty('fcm_token');
+    expect(body).toMatchObject({ staff_id: '1234', owner: '1234', device_id: 'install-1' });
+    expect(await owners()).toEqual(['1234:install-1:no-token']);
+  });
+
+  it('does not send again once the token-less registration succeeded', async () => {
+    mockPushMode = 'denied';
+    await registerLoggedInDevice(REAL_USER as never);
+    await registerLoggedInDevice(REAL_USER as never);
+    await registerLoggedInDeviceOnce(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(1);
+  });
+
+  it('does not remember a failed attempt and sends again next time', async () => {
+    mockPushMode = 'denied';
+    registerStatus = 500;
+    await expect(registerLoggedInDevice(REAL_USER as never)).rejects.toThrow();
+    expect(await owners()).toEqual([]);
+
+    registerStatus = 200;
+    await registerLoggedInDevice(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(2);
+    expect(await owners()).toEqual(['1234:install-1:no-token']);
+  });
+
+  it('does not remember a rejected session or owner mismatch', async () => {
+    mockPushMode = 'denied';
+    registerStatus = 401;
+    registerBody = { code: 'session' };
+    await expect(registerLoggedInDevice(REAL_USER as never)).rejects.toBeInstanceOf(SessionExpiredError);
+    registerStatus = 403;
+    registerBody = { error: { details: { code: 'DEVICE_ERR_OWNER' } } };
+    await expect(registerLoggedInDevice(REAL_USER as never)).rejects.toBeInstanceOf(DeviceOwnerMismatchError);
+    expect(await owners()).toEqual([]);
+  });
+
+  it('registers again with the token once the phone gets one', async () => {
+    mockPushMode = 'denied';
+    await registerLoggedInDevice(REAL_USER as never);
+    mockPushMode = 'token';
+    await registerLoggedInDevice(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(2);
+    expect(bodyOf(registerCalls()[1])).toMatchObject({ fcm_token: 'fcm-abc' });
+  });
+
+  it('registers again for a different signed-in person', async () => {
+    mockPushMode = 'denied';
+    await registerLoggedInDevice(REAL_USER as never);
+    await registerLoggedInDevice({ ...REAL_USER, staffId: '5678', email: 'b@psu.ac.th' } as never);
+    expect(registerCalls()).toHaveLength(2);
+    expect(await owners()).toEqual(['1234:install-1:no-token', '5678:install-1:no-token']);
+  });
+
+  it('registerLoggedInDeviceOnce also sends once without a token and remembers it', async () => {
+    mockPushMode = 'error';
+    await registerLoggedInDeviceOnce(REAL_USER as never);
+    await registerLoggedInDeviceOnce(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(1);
+    expect(bodyOf(registerCalls()[0])).not.toHaveProperty('fcm_token');
+    expect(await owners()).toEqual(['1234:install-1:no-token']);
+  });
+
+  it('keeps the existing behaviour for a phone that has a token (always sends, remembers nothing)', async () => {
+    await registerLoggedInDevice(REAL_USER as never);
+    await registerLoggedInDevice(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(2);
+    expect(bodyOf(registerCalls()[0])).toMatchObject({ fcm_token: 'fcm-abc' });
+    expect(await owners()).toEqual([]);
+  });
+
+  it('never registers on web', async () => {
+    (Platform as { OS: string }).OS = 'web';
+    mockPushMode = 'denied';
+    await registerLoggedInDevice(REAL_USER as never);
+    await registerLoggedInDeviceOnce(REAL_USER as never);
+    expect(registerCalls()).toHaveLength(0);
   });
 });
 
